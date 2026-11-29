@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     hash_algorithm: str = "sha256"
     log_level: str = "INFO"
     server_name: str = "mandatia"
-    server_version: str = "0.1.3"
+    server_version: str = "0.1.4"
 
     # Which tools the server exposes (see amr.server.TOOL_PROFILES): "full" (every tool),
     # "principal" (grant, sign, revoke, contest, prove), "agent" (act under a mandate:
