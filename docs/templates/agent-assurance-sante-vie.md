@@ -31,7 +31,7 @@ not count as a human decision: the underwriter must be able to depart from it.
 
 This template is a **provisional** sector baseline (`stewardship` in the JSON below):
 
-- status: `provisional`, held by the AMR registry (mandatia.eu) until a body of the
+- status: `provisional`, held by the mandatia registry (mandatia.eu) until a body of the
   insurance sector takes it over;
 - practitioner reviewers: none recorded. The list stays empty until a real review is
   recorded; no name is filled in for one.
@@ -49,7 +49,7 @@ its decision (`organ_decision`), as described for the health template in
   token must map each real operation to the right type (a draft that is actually sent is
   `insured_message.send`; a premium or a surcharge recorded in the policy system is
   `premium.set`; an exclusion or a postponement is `application.refuse`).
-- AMR checks action types, not content: it does not read a risk assessment or a proposed
+- The registry checks action types, not content: it does not read a risk assessment or a proposed
   premium to see whether its reasons are lawful, and it does not check which data the
   agent used. Forbidding `genetic_test_result.use` refuses a token for that action type;
   it does not stop an agent from reading a genetic result hidden in a file it may read.
@@ -178,7 +178,7 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
     "The agent names the action type it asks a token for: the system that receives the token must map each real operation to the right type (a draft that is actually sent is insured_message.send; a premium or a surcharge recorded in the policy system is premium.set; an exclusion or a postponement is application.refuse).",
     "No allowed action is irreversible, so the template sets no risk class; a mandate may add one.",
     "Delegation is off for mandates under this one. The agent must not have access to create_mandate itself, or it could register a new root mandate for a sub-agent.",
-    "When a body authorized the agent, record its decision (organ_decision) with the persons or roles it designates. AMR records what the principal declares: it does not check that the decision exists or that the people named are who they say."
+    "When a body authorized the agent, record its decision (organ_decision) with the persons or roles it designates. The registry records what the principal declares: it does not check that the decision exists or that the people named are who they say."
   ],
   "organ_decision": "optional",
   "perimeter": {
@@ -206,13 +206,13 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
   "sector": "insurance",
   "stewardship": {
     "handover": "Provisional baseline published by the registry until a body of the insurance sector takes it over; that body then holds the template and its versions.",
-    "held_by": "AMR registry (mandatia.eu)",
+    "held_by": "mandatia registry (mandatia.eu)",
     "reviewers": [],
     "status": "provisional"
   },
   "summary": "Assist a life or health insurance underwriter: read the underwriting file, draft a risk assessment, propose a reasoned premium to a human underwriter, draft the contract documents and messages to the insured person for a human to send. Never accept or refuse an application, set the final premium, send any message to the insured person, use the result of a genetic test, export health data, or create a sub-agent.",
   "template_id": "agent-assurance-sante-vie",
   "title": "Life and health underwriting assistant agent (human decides on every application)",
-  "version": "1.0.0"
+  "version": "1.0.1"
 }
 ```

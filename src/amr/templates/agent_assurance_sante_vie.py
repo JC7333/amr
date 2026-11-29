@@ -12,7 +12,7 @@ agent proposes. No allowed action is irreversible, so the template sets no risk 
 mandate may add one (``create_mandate_kwargs(risk_classes=...)``). Claims handling is not
 part of this template.
 
-This template is a provisional sector baseline (``stewardship``): published by the AMR
+This template is a provisional sector baseline (``stewardship``): published by the mandatia
 registry until a body of the insurance sector takes it over, with no practitioner review
 recorded yet.
 
@@ -25,7 +25,7 @@ from amr.templates.base import LegalReference, MandateTemplate, Stewardship
 
 AGENT_ASSURANCE_SANTE_VIE = MandateTemplate(
     template_id="agent-assurance-sante-vie",
-    version="1.0.0",
+    version="1.0.1",
     title="Life and health underwriting assistant agent (human decides on every application)",
     sector="insurance",
     summary=(
@@ -149,13 +149,14 @@ AGENT_ASSURANCE_SANTE_VIE = MandateTemplate(
         "Delegation is off for mandates under this one. The agent must not have access to "
         "create_mandate itself, or it could register a new root mandate for a sub-agent.",
         "When a body authorized the agent, record its decision (organ_decision) with the "
-        "persons or roles it designates. AMR records what the principal declares: it does "
+        "persons or roles it designates. The registry records what the principal declares: it "
+        "does "
         "not check that the decision exists or that the people named are who they say.",
     ),
     organ_decision="optional",
     stewardship=Stewardship(
         status="provisional",
-        held_by="AMR registry (mandatia.eu)",
+        held_by="mandatia registry (mandatia.eu)",
         handover=(
             "Provisional baseline published by the registry until a body of the "
             "insurance sector takes it over; that body then holds the template and its "

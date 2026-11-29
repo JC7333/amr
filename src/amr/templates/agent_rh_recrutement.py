@@ -12,7 +12,7 @@ Every decision to reject, select or make an offer stays with a human: the agent 
 No allowed action is irreversible, so the template sets no risk class; a mandate may add
 one (``create_mandate_kwargs(risk_classes=...)``).
 
-This template is a provisional sector baseline (``stewardship``): published by the AMR
+This template is a provisional sector baseline (``stewardship``): published by the mandatia
 registry until a body of the employment sector takes it over, with no practitioner review
 recorded yet.
 
@@ -25,7 +25,7 @@ from amr.templates.base import LegalReference, MandateTemplate, Stewardship
 
 AGENT_RH_RECRUTEMENT = MandateTemplate(
     template_id="agent-rh-recrutement",
-    version="1.0.0",
+    version="1.0.1",
     title="Recruitment assistant agent (human decides on every candidate)",
     sector="employment",
     summary=(
@@ -132,13 +132,14 @@ AGENT_RH_RECRUTEMENT = MandateTemplate(
         "Delegation is off for mandates under this one. The agent must not have access to "
         "create_mandate itself, or it could register a new root mandate for a sub-agent.",
         "When a body authorized the agent, record its decision (organ_decision) with the "
-        "persons or roles it designates. AMR records what the principal declares: it does "
+        "persons or roles it designates. The registry records what the principal declares: it "
+        "does "
         "not check that the decision exists or that the people named are who they say.",
     ),
     organ_decision="optional",
     stewardship=Stewardship(
         status="provisional",
-        held_by="AMR registry (mandatia.eu)",
+        held_by="mandatia registry (mandatia.eu)",
         handover=(
             "Provisional baseline published by the registry until a body of the "
             "employment sector takes it over; that body then holds the template and its "

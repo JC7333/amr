@@ -30,7 +30,7 @@ depart from it.
 
 This template is a **provisional** sector baseline (`stewardship` in the JSON below):
 
-- status: `provisional`, held by the AMR registry (mandatia.eu) until a body of the
+- status: `provisional`, held by the mandatia registry (mandatia.eu) until a body of the
   credit sector takes it over;
 - practitioner reviewers: none recorded. The list stays empty until a real review is
   recorded; no name is filled in for one.
@@ -47,7 +47,7 @@ decision (`organ_decision`), as described for the health template in
 - The agent names the action type it asks a token for. The system that receives the
   token must map each real operation to the right type (a draft that is actually sent is
   `applicant_message.send`; an approval recorded in the credit system is `credit.grant`).
-- AMR checks action types, not content: it does not read an analysis or a proposed
+- The registry checks action types, not content: it does not read an analysis or a proposed
   decision to see whether its reasons are lawful, and it does not check which data the
   agent used.
 - Delegation is off for mandates under this one. The agent must not have access to
@@ -159,7 +159,7 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
     "The agent names the action type it asks a token for: the system that receives the token must map each real operation to the right type (a draft that is actually sent is applicant_message.send; an approval recorded in the credit system is credit.grant).",
     "No allowed action is irreversible, so the template sets no risk class; a mandate may add one.",
     "Delegation is off for mandates under this one. The agent must not have access to create_mandate itself, or it could register a new root mandate for a sub-agent.",
-    "When a body authorized the agent, record its decision (organ_decision) with the persons or roles it designates. AMR records what the principal declares: it does not check that the decision exists or that the people named are who they say."
+    "When a body authorized the agent, record its decision (organ_decision) with the persons or roles it designates. The registry records what the principal declares: it does not check that the decision exists or that the people named are who they say."
   ],
   "organ_decision": "optional",
   "perimeter": {
@@ -186,13 +186,13 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
   "sector": "credit",
   "stewardship": {
     "handover": "Provisional baseline published by the registry until a body of the credit sector takes it over; that body then holds the template and its versions.",
-    "held_by": "AMR registry (mandatia.eu)",
+    "held_by": "mandatia registry (mandatia.eu)",
     "reviewers": [],
     "status": "provisional"
   },
   "summary": "Assist a credit analyst: read the credit application and the documents provided, draft a creditworthiness analysis, propose a reasoned decision to a human analyst, draft messages to the applicant for a human to send. Never grant or refuse a credit, set the final rate, amount or duration, send any message to the applicant, execute a payment, export the credit file, or create a sub-agent.",
   "template_id": "agent-credit",
   "title": "Credit analysis assistant agent (human decides on every credit)",
-  "version": "1.0.0"
+  "version": "1.0.1"
 }
 ```

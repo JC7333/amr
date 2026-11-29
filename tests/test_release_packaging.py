@@ -143,6 +143,11 @@ def test_registry_and_pypi_listings_say_mandatia() -> None:
     assert PROJECT["description"].startswith("mandatia")
     assert "Agent Mandate Registry" not in PROJECT["description"]
 
+
+def test_mcp_clients_see_the_public_name() -> None:
+    # The name every MCP client shows for this server, unless the operator sets AMR_SERVER_NAME.
+    assert Settings.model_fields["server_name"].default == "mandatia"
+
 # --- publication workflow --------------------------------------------------------------
 
 

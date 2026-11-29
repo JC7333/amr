@@ -14,7 +14,7 @@ enforces it like any other structured perimeter.
 
 The actions on the right are refused (`forbidden:<type>`), and so is anything not listed
 on the left (`not_allowed:<type>`). Every decision that goes against the customer is a
-forbidden action type, for a human to take. AMR enforces this on the action types only:
+forbidden action type, for a human to take. The registry enforces this on the action types only:
 see the limits below for what an answer or a routing could still say. The mandate records the template it was built from in its metadata
 (`template_id`, `template_version`, `template_digest`, `template_status`), shown in the
 Proof Pack. That metadata is a label, not sealed into the chain hash. What is sealed, and
@@ -48,7 +48,7 @@ figure in the proposal itself.
 
 This template is a **provisional** sector baseline (`stewardship` in the JSON below):
 
-- status: `provisional`, held by the AMR registry (mandatia.eu) until a body of the
+- status: `provisional`, held by the mandatia registry (mandatia.eu) until a body of the
   customer support sector takes it over;
 - practitioner reviewers: none recorded. The list stays empty until a real review is
   recorded; no name is filled in for one.
@@ -67,7 +67,7 @@ its decision (`organ_decision`), as described for the health template in
   token must map each real operation to the right type (a refund refused in the
   ticketing system is `refund.refuse`; a gesture actually credited is
   `commercial_gesture.grant`).
-- AMR checks action types, not content: it does not read an answer to see whether it
+- The registry checks action types, not content: it does not read an answer to see whether it
   says that it comes from an AI, and it does not check which data the agent used. An
   answer could still tell the customer that a refund is refused or promise money, and a
   routing could send a ticket to a closed queue: the system that receives the token must
@@ -165,14 +165,14 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
   "notes": [
     "Legal references are pointers to check, not legal advice.",
     "Every decision that goes against the customer (refusing a refund or a complaint, terminating a contract, closing an account) stays with a human.",
-    "AMR does not read answers or routings: an answer must not carry a refusal or a promise of money, and routing must not close a ticket; the system that receives the token checks that.",
-    "The template does not say that the business must answer with an AI or that an AI answer meets the information duty of Art. 50(1): saying it is an AI is part of the action type ticket.answer, and AMR does not read the answer.",
+    "The registry does not read answers or routings: an answer must not carry a refusal or a promise of money, and routing must not close a ticket; the system that receives the token checks that.",
+    "The template does not say that the business must answer with an AI or that an AI answer meets the information duty of Art. 50(1): saying it is an AI is part of the action type ticket.answer, and the registry does not read the answer.",
     "The ceiling of a commercial gesture is 50 EUR per gesture by default; a mandate may lower it (create_mandate_kwargs(max_amount=...)), never raise it. There is no cumulative ceiling per period in this template: several gestures can add up, so a principal who needs a total cap adds period_max_amount and period_days to the create_mandate arguments.",
     "Any action that states an amount is checked against the ceiling: a proposal of a larger gesture is refused if its token states the amount, and is made without it.",
     "The agent names the action type it asks a token for: the system that receives the token must map each real operation to the right type (a refund refused in the ticketing system is refund.refuse; a gesture actually credited is commercial_gesture.grant).",
     "The template sets no risk class; a mandate may add one, for example to shorten the tokens of commercial_gesture.grant.",
     "Delegation is off for mandates under this one. The agent must not have access to create_mandate itself, or it could register a new root mandate for a sub-agent.",
-    "When a body authorized the agent, record its decision (organ_decision) with the persons or roles it designates. AMR records what the principal declares: it does not check that the decision exists or that the people named are who they say."
+    "When a body authorized the agent, record its decision (organ_decision) with the persons or roles it designates. The registry records what the principal declares: it does not check that the decision exists or that the people named are who they say."
   ],
   "organ_decision": "optional",
   "perimeter": {
@@ -202,13 +202,13 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
   "sector": "customer-support",
   "stewardship": {
     "handover": "Provisional baseline published by the registry until a body of the customer support sector takes it over; that body then holds the template and its versions.",
-    "held_by": "AMR registry (mandatia.eu)",
+    "held_by": "mandatia registry (mandatia.eu)",
     "reviewers": [],
     "status": "provisional"
   },
   "summary": "Answer customers for a business: read the customer's account and history, answer a ticket while saying the answer comes from an AI, route a ticket, propose a commercial gesture, grant a commercial gesture under a ceiling. Never refuse a refund or a complaint, terminate a contract, close an account, change payment details, export the customer's data, or create a sub-agent.",
   "template_id": "agent-support-client",
   "title": "Customer support agent (human decides against the customer)",
-  "version": "1.0.0"
+  "version": "1.0.1"
 }
 ```

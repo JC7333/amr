@@ -116,24 +116,24 @@ def test_registry_lists_the_template(insurance: MandateTemplate) -> None:
     assert {AGENT_CREDIT_ID, AGENT_RH_RECRUTEMENT_ID, AGENT_SANTE_RGPD_ID} <= set(ids)
     assert insurance.template_id == "agent-assurance-sante-vie"
     assert insurance.sector == "insurance"
-    assert insurance.version == "1.0.0"
+    assert insurance.version == "1.0.1"
 
 
 def test_other_templates_are_unchanged_by_the_new_one() -> None:
     sante = get_template(AGENT_SANTE_RGPD_ID)
-    assert sante.version == "1.3.1"
-    assert sante.digest() == "601cb8f9a3d6661c8ccb47d884a85d8ba3e80a1348e0821f25719844f2fab61d"
+    assert sante.version == "1.3.2"
+    assert sante.digest() == "e2b3f3162df4727b9c37ab9302d996109e0dac774096372eec2648749c702924"
     rh = get_template(AGENT_RH_RECRUTEMENT_ID)
-    assert rh.version == "1.0.0"
-    assert rh.digest() == "de7e4fd23121d039957fbdb757ca230fa8355ba5024649a6f885868971a1b215"
+    assert rh.version == "1.0.1"
+    assert rh.digest() == "8ee99636e1f4d1e5674d34c8f256a29f34888512fc9647f67b92367f566e1391"
     credit = get_template(AGENT_CREDIT_ID)
-    assert credit.version == "1.0.0"
-    assert credit.digest() == "3a6d5d5df9ac2a7016a16544c1dd72cf2d6a7bcb6626bb3b82b1a573fda335a4"
+    assert credit.version == "1.0.1"
+    assert credit.digest() == "7653350d195b008bd70cd4ab916f89375846ed5dd0d5e8f8f311d5d2cbd3c129"
 
 
 def test_digest_is_pinned(insurance: MandateTemplate) -> None:
     # Any change to the template content must come with a new version and a new pin.
-    assert insurance.digest() == "6d9bfbb782132caa5ce9eb757dfb552a9a0a30d2db3a36b1f8b800f5a7a57c95"
+    assert insurance.digest() == "762a8c5062a73af86b8619222e8c397e52fbc3464723856ca4a067df71de4b70"
 
 
 # --- Perimeter -----------------------------------------------------------------------
@@ -217,7 +217,7 @@ def test_kwargs_and_metadata(insurance: MandateTemplate) -> None:
     assert "risk_classes" not in kwargs
     assert kwargs["metadata"] == {
         "template_id": "agent-assurance-sante-vie",
-        "template_version": "1.0.0",
+        "template_version": "1.0.1",
         "template_digest": insurance.digest(),
         "template_status": "provisional",
     }
