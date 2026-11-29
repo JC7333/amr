@@ -2,7 +2,8 @@
 
 AMR (Agent Mandate Registry) is an MCP server that records which person or organization
 (the principal) authorized which AI agent to do what, for how long, and keeps a
-hash-chained, append-only journal of what the agent then did. Repository:
+hash-chained, append-only journal of what the agent declares it then did (its
+declaration, not a proof that it took place). Repository:
 https://github.com/JC7333/amr (Apache-2.0). Human-readable guide: `README.md`.
 
 ## Install and run
@@ -39,7 +40,7 @@ granted to yourself proves nothing.
 |---|---|
 | `create_mandate` | Register a mandate (principal, agent, scope, legal basis, duration, optional perimeter) |
 | `verify_mandate` | Ask whether an agent has an active, unexpired mandate, or with `mandate_id` whether that one mandate is still in force (does not check the action against the perimeter) |
-| `log_action` | Append an action to the chained journal of a mandate |
+| `log_action` | Append to the chained journal of a mandate an action the agent declares it performed (its declaration, not a proof that it took place) |
 | `get_proof` | Export the full audit bundle of a mandate |
 | `issue_action_token` | Get a signed token only if the mandate and its perimeter allow the action (this is where the perimeter is enforced) |
 | `check_action_token` | For the receiver: re-check a token with the registry at the moment of acting (mandate and whole chain still active, not revoked, not expired) |

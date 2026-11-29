@@ -101,8 +101,9 @@ With `agent`, `create_mandate` refuses a mandate without `parent_mandate_id`
 4. `log_action(mandate_id, action, action_token=...)`: append an entry to the
    hash-chained journal. With the token of step 3, the action is logged only if that
    token is valid, was issued under this mandate and has not covered another action;
-   its `jti` is sealed into the entry. Without a token, logging is a statement by the
-   agent's operator, not a check; set `AMR_REQUIRE_ACTION_TOKEN_FOR_LOG=true` to refuse
+   its `jti` is sealed into the entry. With or without a token, the entry is the agent's
+   declaration of what it did, not a proof that it took place; without a token, nothing
+   is checked against an authorization; set `AMR_REQUIRE_ACTION_TOKEN_FOR_LOG=true` to refuse
    every action logged without one.
 5. `issue_mandate_attestation` + `get_registry_public_key`: a signed document a third
    party checks offline with `python -m amr.verify_attestation`.
@@ -770,14 +771,22 @@ Other reasons: `mandate_status_revoked`, `mandate_expired`, `agent_mismatch`,
 
 ### `log_action`
 
-Log an agent action under an active mandate. Cryptographically chained to previous actions.
+Record, under an active mandate, an action the agent declares it performed. The entry is
+the agent's declaration: AMR does not watch the agent and does not prove that the action
+took place. What the registry proves is the authorization: the mandate, and, when a
+token is given, that this registry issued it for this mandate and agent. It does not
+compare the `action` text with the token's action hash; the receiver's `amr_action_hash`
+check binds them. The receiver's own account goes through `record_action_receipt`. Each
+entry is SHA-256 chained to the previous entry of the mandate, so an entry changed, or
+removed before the last one, shows in `get_proof` unless every later hash is recomputed
+(`record_registry_timestamp` dates the chain against that).
 
 **Parameters:**
 
 | Parameter | Type | Description |
 |---|---|---|
-| `mandate_id` | str | UUID of the mandate under which the action was performed |
-| `action` | str | Description of the action performed |
+| `mandate_id` | str | UUID of the mandate under which the agent declares it acted |
+| `action` | str | Description of the action, as the agent declares it |
 | `evidence` | str | Optional reference or evidence. E.g. `"email:msg_abc123"` |
 | `result` | str | Optional outcome. E.g. `"Delivered"` |
 | `action_token` | str | Optional. The token `issue_action_token` returned for this action. Required when `AMR_REQUIRE_ACTION_TOKEN_FOR_LOG=true` |
@@ -1060,7 +1069,7 @@ See [`docs/action-receipt-spec.md`](https://github.com/JC7333/amr/blob/main/docs
 
 ### `get_proof`
 
-Generate a complete **Proof Pack** — a full audit bundle for a mandate including all actions and cryptographic chain verification.
+Generate a complete **Proof Pack** — a full audit bundle for a mandate: the authorization, the actions the agent declared with `log_action` (its declarations, not a proof that they took place), and cryptographic chain verification.
 
 **Parameters:**
 
