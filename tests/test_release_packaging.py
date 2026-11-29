@@ -126,6 +126,23 @@ def test_docs_warn_that_uvx_amr_is_another_project(text: str) -> None:
     assert re.search(r"`uvx amr` installs a different", text)
 
 
+# Decision of Audric, 2026-11-29: the public name is mandatia; AMR stays the internal name
+# (repository, module `amr`, `AMR_` settings). One sentence in README and AGENTS.md says so.
+INTERNAL_NAME_SENTENCE = re.compile(r"still called AMR|internal name AMR")
+
+
+@pytest.mark.parametrize("text", [README, AGENTS, LLMS], ids=["README", "AGENTS", "llms"])
+def test_public_documents_say_mandatia_not_amr(text: str) -> None:
+    shown = [line for line in text.splitlines()
+             if re.search(r"\bAMR\b", line) and not INTERNAL_NAME_SENTENCE.search(line)]
+    assert shown == []
+
+
+def test_registry_and_pypi_listings_say_mandatia() -> None:
+    assert SERVER_JSON["title"] == "mandatia"
+    assert PROJECT["description"].startswith("mandatia")
+    assert "Agent Mandate Registry" not in PROJECT["description"]
+
 # --- publication workflow --------------------------------------------------------------
 
 

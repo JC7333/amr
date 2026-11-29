@@ -1,6 +1,6 @@
-# AMR for agents
+# mandatia for agents
 
-AMR (Agent Mandate Registry) is an MCP server that records which person or organization
+mandatia (internal name AMR, Agent Mandate Registry; Python module `amr`) is an MCP server that records which person or organization
 (the principal) authorized which AI agent to do what, for how long, and keeps a
 hash-chained, append-only journal of what the agent declares it then did (its
 declaration, not a proof that it took place). Repository:
@@ -21,7 +21,7 @@ uvx mandatia
   ```
 - Works with version 1 and version 2 of the MCP Python SDK (`mcp>=1.2,<3`); no extra pin.
 - Set `AMR_DB_PATH`, `AMR_SIGNING_KEY_PATH`, `AMR_PUBLIC_KEY_PATH` to absolute paths,
-  or AMR writes them in the client's current directory. Never commit the `.pem` file.
+  or mandatia writes them in the client's current directory. Never commit the `.pem` file.
 - Runnable end-to-end example: `examples/quickstart_agent.py`.
 
 ## Which tools you get
@@ -60,9 +60,9 @@ granted to yourself proves nothing.
 | `contest_action` | Record that a principal disputes an act already logged, with a response deadline the operator chooses |
 | `prepare_contest_signature` | Build the exact bytes a principal signs to contest an act |
 | `list_action_contests` | The reminder: contested acts with the days left before their response deadline |
-| `prepare_registry_timestamp` | For the operator: build an RFC 3161 request that has an outside time-stamping service date the registry's current state (AMR sends nothing; you send it) |
+| `prepare_registry_timestamp` | For the operator: build an RFC 3161 request that has an outside time-stamping service date the registry's current state (mandatia sends nothing; you send it) |
 | `record_registry_timestamp` | For the operator: record the service's response once checked against your trust roots; the proof then shows which timestamps cover a mandate |
-| `report_issue` | Report a problem with AMR itself (pre-filled link, or the issue filed when the operator set `AMR_ISSUE_TOKEN`) |
+| `report_issue` | Report a problem with mandatia itself (pre-filled link, or the issue filed when the operator set `AMR_ISSUE_TOKEN`) |
 
 ## What it does not do
 
@@ -71,7 +71,7 @@ granted to yourself proves nothing.
 - It does not check who a principal is, unless that principal registered a key and signs
   its mandates (`register_principal_key`). For a `did:web:<domain>` principal, it checks
   that the domain publishes the key. A PDF signature (`attach_signed_mandate_pdf`) is checked
-  against the trust roots the operator chose; AMR does not read the EU trusted lists and
+  against the trust roots the operator chose; mandatia does not read the EU trusted lists and
   does not compare the signer with the principal.
 - It does not host anything: there is no hosted service. The registry runs where you
   start it and trusts its own database file; protect that file.

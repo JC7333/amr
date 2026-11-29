@@ -1,18 +1,20 @@
-# Agent Mandate Registry (AMR)
+# mandatia
 
 <!-- mcp-name: io.github.JC7333/mandatia -->
 
 > **Records who authorized an AI agent to do what, until when.**
 
-AMR is an open-source [MCP](https://modelcontextprotocol.io/) server that registers, verifies, and audits mandates authorizing AI agents to act on behalf of principals. Here a mandate is the written authorization a person or a body gives for its agent: it binds the one who gives it, not the agent, which is not a person. It provides a cryptographically chained audit trail of who authorized which agent to do what, until when: evidence that supports the human-oversight and record-keeping duties of deployers under **EU AI Act Article 26**, with **eIDAS 2.0** electronic mandates in mind. AMR is a technical tool: it does not by itself make a system compliant.
+*mandatia is the public name. Inside the project it is still called AMR (Agent Mandate Registry): the repository, the Python module `amr` and the `AMR_` settings keep that name.*
+
+mandatia is an open-source [MCP](https://modelcontextprotocol.io/) server that registers, verifies, and audits mandates authorizing AI agents to act on behalf of principals. Here a mandate is the written authorization a person or a body gives for its agent: it binds the one who gives it, not the agent, which is not a person. It provides a cryptographically chained audit trail of who authorized which agent to do what, until when: evidence that supports the human-oversight and record-keeping duties of deployers under **EU AI Act Article 26**, with **eIDAS 2.0** electronic mandates in mind. mandatia is a technical tool: it does not by itself make a system compliant.
 
 ---
 
 ## Quickstart for agents
 
 This section is written so that an AI agent (Claude Code, Cursor, any MCP client) can
-install AMR and reach a first verified mandate on its own: no account, no email, no
-person to ask. Everything runs on your machine; AMR makes no network call (two opt-in
+install mandatia and reach a first verified mandate on its own: no account, no email, no
+person to ask. Everything runs on your machine; mandatia makes no network call (two opt-in
 exceptions, both off by default: `report_issue` once the operator sets `AMR_ISSUE_TOKEN`,
 and the `did:web` key check once the operator sets `AMR_DID_WEB_RESOLVE=1`).
 
@@ -30,7 +32,7 @@ latest code of the repository instead:
 uvx --from git+https://github.com/JC7333/amr amr
 ```
 
-AMR runs with version 1 and version 2 of the MCP Python SDK (`mcp>=1.2,<3`); no extra
+mandatia runs with version 1 and version 2 of the MCP Python SDK (`mcp>=1.2,<3`); no extra
 version pin is needed.
 
 Or clone the repository and run `uv sync && uv run amr`.
@@ -63,7 +65,7 @@ Cursor (`.cursor/mcp.json`) and other clients that read an `mcpServers` object:
 
 To run the repository code instead, the arguments are
 `["--from", "git+https://github.com/JC7333/amr", "amr"]`.
-Set the three paths: by default AMR writes its database and its signing key in the
+Set the three paths: by default mandatia writes its database and its signing key in the
 current directory of the client. Keep the `.pem` private key out of version control.
 
 **Give each side only its own tools.** An agent that can create, sign or revoke its own
@@ -120,7 +122,7 @@ With `agent`, `create_mandate` refuses a mandate without `parent_mandate_id`
    If the agent already did something it should not have, `contest_action(mandate_id,
    action_id, reason, response_days)` records that the act is disputed, and
    `list_action_contests` reminds the deadline the operator chose.
-8. `report_issue(title, description, version, context)`: report a problem with AMR
+8. `report_issue(title, description, version, context)`: report a problem with mandatia
    itself. Without `AMR_ISSUE_TOKEN` it makes no network call and returns a pre-filled
    link to open; with it, it files the issue on GitHub. See
    [`docs/report-issue-spec.md`](https://github.com/JC7333/amr/blob/main/docs/report-issue-spec.md).
@@ -145,33 +147,33 @@ into it).
 
 ---
 
-## Why AMR?
+## Why mandatia?
 
 Modern AI agent infrastructure covers many concerns — but the record of who authorized an agent, for what and until when, is missing:
 
-| Concern | Existing tools | AMR |
+| Concern | Existing tools | mandatia |
 |---|---|---|
 | Infrastructure & orchestration | ✅ LangChain, AutoGen, CrewAI | — |
 | Security & sandboxing | ✅ Docker, RBAC, network policies | — |
 | Permission & access control | ✅ OAuth, IAM, API keys | — |
 | Observability & tracing | ✅ OpenTelemetry, Langfuse | — |
-| **Authorization record & accountability** | ❌ **Not covered** | ✅ **AMR** |
+| **Authorization record & accountability** | ❌ **Not covered** | ✅ **mandatia** |
 
-**EU AI Act Article 26** ([Regulation (EU) 2024/1689](https://eur-lex.europa.eu/eli/reg/2024/1689/oj)) requires deployers of high-risk AI systems to assign human oversight and to keep the logs the system generates, to the extent they are under their control, for at least six months (Art. 26(6)). It applies from 2 December 2027 for Annex III systems and 2 August 2028 for Annex I systems ([Regulation (EU) 2026/1744](https://eur-lex.europa.eu/eli/reg/2026/1744/oj)). Non-compliance with Article 26 can be fined up to **€15 million or 3% of worldwide annual turnover**, whichever is higher (Art. 99(4); for SMEs and start-ups, whichever is lower, Art. 99(6)). AMR records who authorized an agent, for what and until when, and what it did, in a tamper-evident form that this oversight can rely on; it complements the system's own logs, it does not replace them.
+**EU AI Act Article 26** ([Regulation (EU) 2024/1689](https://eur-lex.europa.eu/eli/reg/2024/1689/oj)) requires deployers of high-risk AI systems to assign human oversight and to keep the logs the system generates, to the extent they are under their control, for at least six months (Art. 26(6)). It applies from 2 December 2027 for Annex III systems and 2 August 2028 for Annex I systems ([Regulation (EU) 2026/1744](https://eur-lex.europa.eu/eli/reg/2026/1744/oj)). Non-compliance with Article 26 can be fined up to **€15 million or 3% of worldwide annual turnover**, whichever is higher (Art. 99(4); for SMEs and start-ups, whichever is lower, Art. 99(6)). mandatia records who authorized an agent, for what and until when, and what it did, in a tamper-evident form that this oversight can rely on; it complements the system's own logs, it does not replace them.
 
 ---
 
 ### Structural hard-stop enforcement
 
-AMR does not only record mandates — it enforces them. Agent runtimes must obtain
-a signed action token from AMR before performing any action. The token is issued
+mandatia does not only record mandates — it enforces them. Agent runtimes must obtain
+a signed action token from mandatia before performing any action. The token is issued
 if and only if a valid, non-expired, non-revoked mandate authorizes that specific
 action for that specific agent. No mandate → no token → no action.
 
 Tokens are JWS (RFC 7515) signed with Ed25519 (EdDSA), include replay prevention
 via the `jti` claim and the `issued_tokens` audit table, and carry the exact
 action hash and scope digest they authorize. Consumers verify offline with the
-AMR public key and MUST check `aud`, `exp`, and `amr_action_hash`.
+mandatia public key and MUST check `aud`, `exp`, and `amr_action_hash`.
 
 ### Perimeter enforcement and delegation control
 
@@ -238,7 +240,7 @@ existence and validity checks only, same hashes). Perimeters without a cumulativ
 ceiling keep their exact canonical form, so their hashes, perimeter digests and
 principal signatures are unchanged; schema v7 only adds the `token_amounts` table.
 Limits of the cumulative ceiling: tokens issued before schema v7 carry no recorded
-amount and are not counted (an older AMR cannot issue tokens on a capped branch: it
+amount and are not counted (a older mandatia cannot issue tokens on a capped branch: it
 refuses the unknown perimeter fields); the ceiling binds one mandate and its branch,
 not every mandate of the same principal. Two changes are deliberate and
 breaking for sub-mandates: a new sub-mandate requires a parent that allows
@@ -288,7 +290,7 @@ mismatch. A validation is not single-use: the same validator and hash can back s
 tokens, so a receiver that wants one action per validation deduplicates on its side.
 
 Mandates without `validation_actions` are unchanged: same perimeter, same hash, same
-signed payload, same tokens. Schema v12 only adds the `token_validations` table. An AMR
+signed payload, same tokens. Schema v12 only adds the `token_validations` table. A mandatia
 version before this one refuses a perimeter that carries the key, so a rollback fails
 closed for such mandates (no token). See `docs/token-issuance-spec.md`, Human
 Validation.
@@ -365,7 +367,7 @@ propose a commercial gesture and grant one under a ceiling (50 EUR per gesture b
 default, which a mandate may lower, never raise); it may never refuse a refund or a
 complaint, terminate a contract, close an account, change payment details, export the
 customer's data, or create a sub-agent. Every decision that goes against the customer
-stays with a human. AMR does not read the answers: they must not carry a refusal or a
+stays with a human. mandatia does not read the answers: they must not carry a refusal or a
 promise of money.
 
 ```python
@@ -432,7 +434,7 @@ new append-only table, `issued_attestations` (schema v5). See
 
 ### Public registry: a verification point the operator hosts (no account for the receiver)
 
-AMR runs over stdio next to each operator, so nobody else can query it. The public
+mandatia runs over stdio next to each operator, so nobody else can query it. The public
 registry is a separate, read-only verification point that each operator hosts on its own
 domain (this repository deploys none, and mandatia.eu hosts none): the operator exports a **signed
 snapshot** of the registry, and a small WSGI application (standard library only)
@@ -463,17 +465,17 @@ See `docs/public-registry-spec.md`.
 
 ## Vision: from registry to enforcement
 
-AMR started as a **mandate registry** — it stores, verifies, and audits mandates. This is necessary but not sufficient.
+mandatia started as a **mandate registry** — it stores, verifies, and audits mandates. This is necessary but not sufficient.
 
 The problem: if the mandate check is a voluntary call, agents skip it. The system degrades to advisory compliance within weeks of real-world deployment.
 
-AMR now provides **structural enforcement**: it is the layer that issues execution authorizations (`issue_action_token`). No valid mandate → no authorization → no action possible. The system refuses to work without the mandate — not because someone recommends checking, but because the receiver accepts no action without a token the registry signed.
+mandatia now provides **structural enforcement**: it is the layer that issues execution authorizations (`issue_action_token`). No valid mandate → no authorization → no action possible. The system refuses to work without the mandate — not because someone recommends checking, but because the receiver accepts no action without a token the registry signed.
 
 | Layer | What it does | Status |
 |---|---|---|
 | **Registry** | Store, verify, audit mandates. SHA-256 chain. MCP native. | ✅ Live |
 | **Enforcement** | Mandate-gated execution authorization (`issue_action_token`, `check_action_token`). No mandate = no action. | ✅ Live |
-| **Ecosystem** | AMR authorizes *before* the action. Certification proxies prove what happened *during*. | Compatible today |
+| **Ecosystem** | mandatia authorizes *before* the action. Certification proxies prove what happened *during*. | Compatible today |
 
 ---
 
@@ -488,7 +490,7 @@ uv run amr
 
 ### Claude Desktop Integration
 
-Add AMR to your Claude Desktop config file:
+Add mandatia to your Claude Desktop config file:
 
 **Location:** `%APPDATA%\Claude\claude_desktop_config.json`
 
@@ -503,7 +505,7 @@ Add AMR to your Claude Desktop config file:
 }
 ```
 
-Restart Claude Desktop. All AMR tools will be available immediately.
+Restart Claude Desktop. All mandatia tools will be available immediately.
 
 ---
 
@@ -521,7 +523,7 @@ calls need the user's approval (with mcp SDK 1.7 or later; an older SDK cannot s
 | destructive (final) | `revoke_mandate` |
 | idempotent write | `get_registry_public_key` (creates the registry signing key on its first call, then only reads it) |
 
-They are hints for the client, not a protection: AMR applies its own rules whatever the
+They are hints for the client, not a protection: mandatia applies its own rules whatever the
 client does with them. `python -m amr.tools_list` prints them with each tool.
 
 ### Refusals are MCP errors, in one shape
@@ -539,7 +541,7 @@ overwritten):
 |---|---|
 | `code` | A stable word: the tool's own `code`, else its `reason` (`action_out_of_scope`, `mandate_not_found`, `mandate_status_revoked`, `mandate_expired`, `invalid_input`, ...), else `internal_error` |
 | `message` | One readable sentence. A raw Pydantic validation text becomes `<field>: <what is wrong>`, without the input value or the Pydantic link |
-| `field` | The input field at fault when AMR knows it (`mandate_id`, `duration_hours`, ...), else `null` |
+| `field` | The input field at fault when mandatia knows it (`mandate_id`, `duration_hours`, ...), else `null` |
 
 ```json
 {"error": "Mandate '550e8400-...' not found", "code": "mandate_not_found",
@@ -560,7 +562,7 @@ code that calls a tool function directly gets the same string as before, and onl
 error carries the JSON as its text and as `structuredContent.result`; an older SDK reports
 it as a tool error whose text contains the JSON. Arguments that do not match a tool's input
 schema at all (a missing required argument, a wrong type) are refused by the MCP SDK itself
-before AMR runs, as before.
+before mandatia runs, as before.
 
 To go back: revert this change (no data migration is involved).
 
@@ -584,7 +586,7 @@ Register a new mandate: the written authorization a principal (a person or a bod
 | `allowed_actions` | list[str] \| null | Action types the agent may request: `"invoice.pay"`, `"invoice.*"` or `"*"` |
 | `forbidden_actions` | list[str] \| null | Action types never allowed (win over `allowed_actions`). E.g. `["agent.create"]` |
 | `delegation_allowed` | bool | Whether the agent may grant sub-mandates (default `false`) |
-| `max_delegation_depth` | int \| null | With `delegation_allowed`: how many levels of sub-mandates may exist below this mandate, 1 to 16 (`1` = the agent may delegate, its sub-agents may not). A deeper sub-mandate is refused with `delegation_depth_exceeded`; every ancestor's limit is checked. Absent: no limit from this mandate. Added to the sealed perimeter only when set, so existing mandates keep their hash. The limit is sealed with the mandate and checked each time a sub-mandate is created below it (a sub-mandate cannot declare more levels than its ancestors leave); it is not re-checked when a token is issued, and it binds only chains that declare their parent: the principal signature is what stops an agent from opening a separate root. Perimeters with this key cannot be read by older AMR versions. |
+| `max_delegation_depth` | int \| null | With `delegation_allowed`: how many levels of sub-mandates may exist below this mandate, 1 to 16 (`1` = the agent may delegate, its sub-agents may not). A deeper sub-mandate is refused with `delegation_depth_exceeded`; every ancestor's limit is checked. Absent: no limit from this mandate. Added to the sealed perimeter only when set, so existing mandates keep their hash. The limit is sealed with the mandate and checked each time a sub-mandate is created below it (a sub-mandate cannot declare more levels than its ancestors leave); it is not re-checked when a token is issued, and it binds only chains that declare their parent: the principal signature is what stops an agent from opening a separate root. Perimeters with this key cannot be read by older mandatia versions. |
 | `max_amount` | str \| null | Ceiling per action, decimal string. E.g. `"500"` |
 | `currency` | str | ISO 4217 code of `max_amount` (default `"EUR"`) |
 | `amount_actions` | list[str] \| null | Actions that must carry an `amount` under the ceiling (empty: all) |
@@ -772,7 +774,7 @@ Other reasons: `mandate_status_revoked`, `mandate_expired`, `agent_mismatch`,
 ### `log_action`
 
 Record, under an active mandate, an action the agent declares it performed. The entry is
-the agent's declaration: AMR does not watch the agent and does not prove that the action
+the agent's declaration: mandatia does not watch the agent and does not prove that the action
 took place. What the registry proves is the authorization: the mandate, and, when a
 token is given, that this registry issued it for this mandate and agent. It does not
 compare the `action` text with the token's action hash; the receiver's `amr_action_hash`
@@ -811,10 +813,10 @@ token, one logged action). Its `jti` and action hash are sealed into the entry's
 `chain_integrity.actions_with_token`. A refused token logs nothing:
 `{"error": "...", "reason": "token_already_used"}` (also `action_token_required`,
 `token_expired`, `bad_signature`, `unknown_token`, `token_mandate_mismatch`, ...; see
-`docs/token-issuance-spec.md`, "Logging under a token"). AMR does not see the action
+`docs/token-issuance-spec.md`, "Logging under a token"). mandatia does not see the action
 itself: the receiver's check of `amr_action_hash` is what ties the token to what was
 done. Without a token, nothing changes: same fields, same `chain_hash` as before.
-Once an action has been logged under a token, do not roll back to an AMR version
+Once an action has been logged under a token, do not roll back to a mandatia version
 before this one: its `get_proof` would report `actions_chain_valid: false`.
 
 The mandate must be active, not revoked and not expired. For a sub-mandate, so must
@@ -955,7 +957,7 @@ plus `signed_at=None`).
 
 `respond_by = contested_at + response_days` is the operator's own deadline, for
 example the delay its counsel gives before keeping or using what was ordered could be
-read as accepting it. **AMR computes no legal deadline and asserts none.** A contest
+read as accepting it. **mandatia computes no legal deadline and asserts none.** A contest
 does not undo the act and does not revoke the mandate: call `revoke_mandate` for that.
 
 **Returns:**
@@ -1024,7 +1026,7 @@ signed in on your side and with the SHA-256 of the content you receive.
 The registry opens its database read-only and writes nothing for a check, and the
 answer is not signed: it is not evidence that anyone checked. Call the registry over
 your own channel; never accept a check result relayed by the agent whose token it is.
-Once a mandate with `registry_check` exists, an older AMR version cannot read its
+Once a mandate with `registry_check` exists, a older mandatia version cannot read its
 perimeter (it fails closed). See `docs/token-issuance-spec.md`, Registry Check at
 Execution.
 
@@ -1168,7 +1170,7 @@ of the registry. Anyone with a copy of the registry database can then check that
 these rows, unchanged, at that date: a row changed, deleted or inserted afterwards below
 the anchored rows is detected. Profile `principal` (the operator), never the agent.
 
-**AMR makes no network call for this.** There is no service address setting and none
+**mandatia makes no network call for this.** There is no service address setting and none
 built in. `prepare_registry_timestamp` returns the request; you send it yourself:
 
 ```bash
@@ -1213,7 +1215,7 @@ chained (SHA-256); one per anchor (`timestamp_already_recorded`).
 ```
 
 What a timestamp shows: the registry held these rows, in this state, at the service's
-date. What it does not show: that what the rows say is true, or who wrote them. AMR does
+date. What it does not show: that what the rows say is true, or who wrote them. mandatia does
 not check the revocation of the service's certificate (no OCSP, no CRL download) and
 does not say whether a service is qualified: that is your choice of trust roots. Rows
 written after the last timestamp are not covered until the next one, and deleting the
@@ -1350,7 +1352,7 @@ signature is proof. See `docs/insurer-dossier-spec.md`.
 
 4. **SHA-256 cryptographic chain** — Each mandate and each action log entry is linked to the previous one via a SHA-256 hash (git-style). Any tampering invalidates all subsequent hashes, making the trail tamper-evident.
 
-5. **stdio transport only** — AMR runs as a local MCP server over stdio. No listening port, no inbound network exposure, no outbound HTTP from tools, with two opt-in exceptions: `report_issue` sends one HTTPS request to the GitHub API, only when the operator has set `AMR_ISSUE_TOKEN`; `register_principal_key` reads the DID document of a `did:web` principal, only when the operator has set `AMR_DID_WEB_RESOLVE=1`. The attack surface is minimal.
+5. **stdio transport only** — mandatia runs as a local MCP server over stdio. No listening port, no inbound network exposure, no outbound HTTP from tools, with two opt-in exceptions: `report_issue` sends one HTTPS request to the GitHub API, only when the operator has set `AMR_ISSUE_TOKEN`; `register_principal_key` reads the DID document of a `did:web` principal, only when the operator has set `AMR_DID_WEB_RESOLVE=1`. The attack surface is minimal.
 
 6. **One profile per side** — `AMR_TOOL_PROFILE` keeps the principal's tools (grant, sign, revoke) away from the agent's server, so an agent cannot authorize itself.
 
@@ -1358,11 +1360,11 @@ signature is proof. See `docs/insurer-dossier-spec.md`.
 
 ## Regulatory Context
 
-| Regulation | Relevance to AMR |
+| Regulation | Relevance to mandatia |
 |---|---|
-| **EU AI Act Art.26** | Deployers of high-risk AI systems must use them as instructed, assign human oversight and keep the logs the system generates. AMR records the mandate behind each agent and its actions, as evidence for that oversight. Applies from **2 December 2027** (Annex III systems) and **2 August 2028** (Annex I systems), [Regulation (EU) 2026/1744](https://eur-lex.europa.eu/eli/reg/2026/1744/oj). |
-| **EU AI Act Art.26(6)** | The logs a high-risk system generates must be kept for at least six months. AMR's append-only SQLite database and Proof Pack export support this requirement. |
-| **eIDAS 2.0** | Electronic mandates for AI agents acting on behalf of natural or legal persons. AMR's mandate chain maps to the eIDAS electronic delegation trust framework. |
+| **EU AI Act Art.26** | Deployers of high-risk AI systems must use them as instructed, assign human oversight and keep the logs the system generates. mandatia records the mandate behind each agent and its actions, as evidence for that oversight. Applies from **2 December 2027** (Annex III systems) and **2 August 2028** (Annex I systems), [Regulation (EU) 2026/1744](https://eur-lex.europa.eu/eli/reg/2026/1744/oj). |
+| **EU AI Act Art.26(6)** | The logs a high-risk system generates must be kept for at least six months. mandatia's append-only SQLite database and Proof Pack export support this requirement. |
+| **eIDAS 2.0** | Electronic mandates for AI agents acting on behalf of natural or legal persons. mandatia's mandate chain maps to the eIDAS electronic delegation trust framework. |
 | **Fines** | Non-compliance with Article 26 can be fined up to **€15 million or 3% of worldwide annual turnover**, whichever is higher ([Art. 99(4)](https://eur-lex.europa.eu/eli/reg/2024/1689/oj); for SMEs and start-ups, whichever is lower, Art. 99(6)). |
 
 ---
@@ -1453,7 +1455,7 @@ tests/
 | `AMR_ISSUE_TOKEN` | unset | GitHub token that lets `report_issue` file issues itself (fine-grained, Issues: write, one repository). Read from the process environment only, never from `.env`. Unset: no network call |
 | `AMR_DID_WEB_RESOLVE` | unset | `1` lets `register_principal_key` read the DID document of a `did:web` principal (one HTTPS GET to that domain). Read from the process environment only, never from `.env`. Unset: `did:web` keys are refused |
 | `AMR_PDF_TRUST_ROOTS_PATH` | unset | PEM file of the certificate authorities whose PDF signatures `attach_signed_mandate_pdf` accepts. Unset: no signed PDF is accepted |
-| `AMR_TIMESTAMP_TRUST_ROOTS_PATH` | unset | PEM file of the certificate authorities of the time-stamping services whose responses `record_registry_timestamp` accepts. Unset: no timestamp is accepted. AMR never contacts a time-stamping service itself |
+| `AMR_TIMESTAMP_TRUST_ROOTS_PATH` | unset | PEM file of the certificate authorities of the time-stamping services whose responses `record_registry_timestamp` accepts. Unset: no timestamp is accepted. mandatia never contacts a time-stamping service itself |
 | `AMR_ISSUE_REPOSITORY` | `JC7333/amr` | Repository `report_issue` files issues on (`owner/name`) |
 | `AMR_ATTESTATION_LIFETIME_SECONDS` | `900` | Longest lifetime of a mandate attestation |
 | `AMR_PUBLIC_EXPORT_PATH` | `amr_public_registry.jws` | Signed snapshot written by `python -m amr.public_registry export` and served by its app |
@@ -1470,4 +1472,4 @@ Free to use, including in commercial products.
 
 ---
 
-> ⚠️ **Disclaimer:** AMR is a technical infrastructure tool. It does not constitute legal advice. Compliance with EU AI Act, eIDAS 2.0, or any other regulation remains the responsibility of the operator. Consult qualified legal counsel for your specific regulatory obligations.
+> ⚠️ **Disclaimer:** mandatia is a technical infrastructure tool. It does not constitute legal advice. Compliance with EU AI Act, eIDAS 2.0, or any other regulation remains the responsibility of the operator. Consult qualified legal counsel for your specific regulatory obligations.
