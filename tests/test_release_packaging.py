@@ -117,8 +117,16 @@ def test_uvx_mandatia_is_the_first_install_command(text: str) -> None:
 
 
 def test_client_configurations_use_the_package() -> None:
-    assert "claude mcp add amr -- uvx mandatia\n" in README
+    assert "claude mcp add mandatia -- uvx mandatia\n" in README
     assert '"args": ["mandatia"]' in README
+
+
+def test_clients_list_the_server_under_its_public_name() -> None:
+    # The name given to the client is what a user sees in the client's server and tool
+    # lists (decision of 2026-11-29: mandatia, not the internal name amr).
+    assert "claude mcp add amr" not in README
+    keys = re.findall(r'"mcpServers": \{\s*"([\w.-]+)": \{', README)
+    assert keys and set(keys) == {"mandatia"}, keys
 
 
 @pytest.mark.parametrize("text", [README, AGENTS, LLMS], ids=["README", "AGENTS", "llms"])

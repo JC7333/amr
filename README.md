@@ -42,7 +42,7 @@ Or clone the repository and run `uv sync && uv run amr`.
 Claude Code:
 
 ```bash
-claude mcp add amr -- uvx mandatia
+claude mcp add mandatia -- uvx mandatia
 ```
 
 Cursor (`.cursor/mcp.json`) and other clients that read an `mcpServers` object:
@@ -50,7 +50,7 @@ Cursor (`.cursor/mcp.json`) and other clients that read an `mcpServers` object:
 ```json
 {
   "mcpServers": {
-    "amr": {
+    "mandatia": {
       "command": "uvx",
       "args": ["mandatia"],
       "env": {
@@ -497,7 +497,7 @@ Add mandatia to your Claude Desktop config file:
 ```json
 {
   "mcpServers": {
-    "amr": {
+    "mandatia": {
       "command": "uv",
       "args": ["--directory", "C:\\dev\\amr", "run", "amr"]
     }
