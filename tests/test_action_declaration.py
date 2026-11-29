@@ -72,7 +72,7 @@ def test_readme_log_action_section_says_declaration_not_proof() -> None:
         "Record, under an active mandate, an action the agent declares it performed."
     )
     assert (
-        "AMR does not watch the agent and does not prove that the action took place. "
+        "mandatia does not watch the agent and does not prove that the action took place. "
         "What the registry proves is the authorization"
     ) in section
     assert "It does not compare the `action` text with the token's action hash" in section

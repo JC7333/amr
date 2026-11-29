@@ -1,4 +1,4 @@
-# AMR (Agent Mandate Registry)
+# mandatia
 
 > Open-source MCP server (Apache-2.0) that records which principal authorized which AI agent to do what, verifies it, and keeps a hash-chained, append-only journal of the actions the agent declares (its declarations, not a proof that they took place). Runs locally over stdio; makes no network call (except report_issue when the operator sets AMR_ISSUE_TOKEN, and the did:web key check when the operator sets AMR_DID_WEB_RESOLVE=1). Not legal advice; does not make anyone compliant.
 
@@ -13,7 +13,7 @@ Latest code of the repository instead (works with version 1 and version 2 of the
 Give each side only its tools with AMR_TOOL_PROFILE: `principal` (grant, sign, revoke), `agent` (token, log, attestation; sub-mandates only), `receiver` (check a token), `full` (default, every tool). An agent must not run the principal's tools: a mandate it granted to itself proves nothing.
 
 ## Docs
-- [AGENTS.md](https://github.com/JC7333/amr/blob/main/AGENTS.md): what AMR does and does not do, tools, how to report a problem
+- [AGENTS.md](https://github.com/JC7333/amr/blob/main/AGENTS.md): what mandatia does and does not do, tools, how to report a problem
 - [README](https://github.com/JC7333/amr#quickstart-for-agents): quickstart for agents, then the reference of every tool
 - [Runnable example](https://github.com/JC7333/amr/blob/main/examples/quickstart_agent.py): create, verify, log, attest, check offline, revoke, prove
 

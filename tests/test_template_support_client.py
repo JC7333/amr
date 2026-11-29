@@ -387,7 +387,7 @@ def test_readme_lists_the_template() -> None:
     text = " ".join(README.read_text(encoding="utf-8").split())
     assert "`agent-support-client`, covers an agent answering customers" in text
     assert "Every decision that goes against the customer stays with a human." in text
-    assert "AMR does not read the answers: they must not carry a refusal" in text
+    assert "mandatia does not read the answers: they must not carry a refusal" in text
     assert (
         "sector templates (health, recruitment, credit, life and health insurance, "
         "customer support)" in text

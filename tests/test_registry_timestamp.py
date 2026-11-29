@@ -751,7 +751,8 @@ def test_the_documentation_says_what_a_timestamp_does_not_show() -> None:
     section = readme.split("### `prepare_registry_timestamp`")[1].split("\n---")[0]
     for text in (section, spec):
         assert "what it does not show" in text.lower()
-        assert "AMR makes no network call" in text or "AMR never contacts" in text
+        assert any(f"{name} {says}" in text for name in ("AMR", "mandatia")
+                   for says in ("makes no network call", "never contacts"))
         for word in ("opposable", "compliant", "conforme", "legally binding"):
             assert word not in text.lower(), word
         assert "does not say whether a service is qualified" in " ".join(text.split())

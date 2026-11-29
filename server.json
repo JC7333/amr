@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.JC7333/mandatia",
-  "title": "AMR (Agent Mandate Registry)",
+  "title": "mandatia",
   "description": "Records who authorized an AI agent to do what, until when; signed tokens, hash-chained journal.",
   "websiteUrl": "https://mandatia.eu",
   "repository": {
