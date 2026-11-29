@@ -80,13 +80,16 @@ async def log_action(
     """Record, under an active mandate, an action the AI agent declares it performed.
 
     The entry is the agent's declaration: AMR does not watch the agent and does not prove
-    that the action took place. What the registry proves is the authorization (the mandate,
-    and the action token when one covers the action); the receiver's own account of the act
-    is recorded with record_action_receipt. Each entry is linked to the previous one by
-    SHA-256, so a declaration changed or removed afterwards is detected. The mandate must be
-    active, not revoked and not expired; for a sub-mandate, so must every mandate above it
-    in the delegation chain (revoking or letting expire a parent stops the logging of its
-    whole branch).
+    that the action took place. What the registry proves is the authorization: the mandate,
+    and, when a token is given, that this registry issued it for this mandate and agent (it
+    does not compare the action text with the token's action hash; the receiver's
+    amr_action_hash check binds them). The receiver's own account of the act is recorded
+    with record_action_receipt. Each entry is SHA-256 chained to the previous entry of the
+    mandate, so an entry changed, or removed before the last one, shows in get_proof unless
+    every later hash is recomputed (registry timestamps date the chain against that). The
+    mandate must be active, not suspended, not revoked and not expired; for a sub-mandate,
+    so must every mandate above it in the delegation chain (revoking or letting expire a
+    parent stops the logging of its whole branch).
 
     Args:
         mandate_id: UUID of the mandate under which the agent declares it acted.

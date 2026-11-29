@@ -2,7 +2,8 @@
 
 AMR (Agent Mandate Registry) is an MCP server that records which person or organization
 (the principal) authorized which AI agent to do what, for how long, and keeps a
-hash-chained, append-only journal of what the agent then did. Repository:
+hash-chained, append-only journal of what the agent declares it then did (its
+declaration, not a proof that it took place). Repository:
 https://github.com/JC7333/amr (Apache-2.0). Human-readable guide: `README.md`.
 
 ## Install and run

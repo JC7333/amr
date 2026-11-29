@@ -1,6 +1,6 @@
 # AMR (Agent Mandate Registry)
 
-> Open-source MCP server (Apache-2.0) that records which principal authorized which AI agent to do what, verifies it, and keeps a hash-chained, append-only journal of the agent's actions. Runs locally over stdio; makes no network call (except report_issue when the operator sets AMR_ISSUE_TOKEN, and the did:web key check when the operator sets AMR_DID_WEB_RESOLVE=1). Not legal advice; does not make anyone compliant.
+> Open-source MCP server (Apache-2.0) that records which principal authorized which AI agent to do what, verifies it, and keeps a hash-chained, append-only journal of the actions the agent declares (its declarations, not a proof that they took place). Runs locally over stdio; makes no network call (except report_issue when the operator sets AMR_ISSUE_TOKEN, and the did:web key check when the operator sets AMR_DID_WEB_RESOLVE=1). Not legal advice; does not make anyone compliant.
 
 Install and run (needs uv; the PyPI package is `mandatia`, `uvx amr` installs a different project):
 
