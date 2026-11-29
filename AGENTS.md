@@ -39,7 +39,7 @@ granted to yourself proves nothing.
 |---|---|
 | `create_mandate` | Register a mandate (principal, agent, scope, legal basis, duration, optional perimeter) |
 | `verify_mandate` | Ask whether an agent has an active, unexpired mandate, or with `mandate_id` whether that one mandate is still in force (does not check the action against the perimeter) |
-| `log_action` | Append an action to the chained journal of a mandate |
+| `log_action` | Append to the chained journal of a mandate an action the agent declares it performed (its declaration, not a proof that it took place) |
 | `get_proof` | Export the full audit bundle of a mandate |
 | `issue_action_token` | Get a signed token only if the mandate and its perimeter allow the action (this is where the perimeter is enforced) |
 | `check_action_token` | For the receiver: re-check a token with the registry at the moment of acting (mandate and whole chain still active, not revoked, not expired) |

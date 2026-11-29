@@ -525,10 +525,11 @@ async def get_proof(
     mandate_id: str,
     format: str = "json",  # noqa: A002
 ) -> str:
-    """Generate a complete Proof Pack for a mandate, including all actions and chain integrity.
+    """Generate a complete Proof Pack for a mandate: authorization, declared actions, integrity.
 
     The Proof Pack documents the full mandate chain for regulatory compliance (EU AI Act Art.26,
-    eIDAS 2.0). It includes the mandate details, all logged actions, mandate events, and
+    eIDAS 2.0). It includes the mandate details, the actions the agent declared with
+    log_action (its declarations, not a proof that they took place), mandate events, and
     cryptographic chain integrity verification.
 
     Args:

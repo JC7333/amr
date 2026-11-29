@@ -77,17 +77,21 @@ async def log_action(
     result: str = "",
     action_token: str | None = None,
 ) -> str:
-    """Log an action performed by an AI agent under an active mandate for audit and compliance.
+    """Record, under an active mandate, an action the AI agent declares it performed.
 
-    Each action log entry is cryptographically linked to the previous action (SHA-256 chain),
-    creating a tamper-evident audit trail. The mandate must be active, not revoked and
-    not expired; for a sub-mandate, so must every mandate above it in the delegation
-    chain (revoking or letting expire a parent stops the logging of its whole branch).
+    The entry is the agent's declaration: AMR does not watch the agent and does not prove
+    that the action took place. What the registry proves is the authorization (the mandate,
+    and the action token when one covers the action); the receiver's own account of the act
+    is recorded with record_action_receipt. Each entry is linked to the previous one by
+    SHA-256, so a declaration changed or removed afterwards is detected. The mandate must be
+    active, not revoked and not expired; for a sub-mandate, so must every mandate above it
+    in the delegation chain (revoking or letting expire a parent stops the logging of its
+    whole branch).
 
     Args:
-        mandate_id: UUID of the mandate under which the action was performed.
+        mandate_id: UUID of the mandate under which the agent declares it acted.
                     Example: "550e8400-e29b-41d4-a716-446655440000"
-        action: Description of the action that was performed.
+        action: Description of the action, as the agent declares it.
                 Example: "Generated investment recommendation for Product X"
         evidence: Optional supporting evidence or reference for the action.
                   Example: "email:msg_abc123" or "document:report_2026_042.pdf"
