@@ -120,16 +120,16 @@ def test_registry_lists_exactly_the_five_templates(support: MandateTemplate) -> 
     ]
     assert support.template_id == "agent-support-client"
     assert support.sector == "customer-support"
-    assert support.version == "1.0.0"
+    assert support.version == "1.0.1"
 
 
 def test_other_templates_are_unchanged_by_the_new_one() -> None:
     pins = {
-        AGENT_SANTE_RGPD_ID: "601cb8f9a3d6661c8ccb47d884a85d8ba3e80a1348e0821f25719844f2fab61d",
-        AGENT_RH_RECRUTEMENT_ID: "de7e4fd23121d039957fbdb757ca230fa8355ba5024649a6f885868971a1b215",
-        AGENT_CREDIT_ID: "3a6d5d5df9ac2a7016a16544c1dd72cf2d6a7bcb6626bb3b82b1a573fda335a4",
+        AGENT_SANTE_RGPD_ID: "e2b3f3162df4727b9c37ab9302d996109e0dac774096372eec2648749c702924",
+        AGENT_RH_RECRUTEMENT_ID: "8ee99636e1f4d1e5674d34c8f256a29f34888512fc9647f67b92367f566e1391",
+        AGENT_CREDIT_ID: "7653350d195b008bd70cd4ab916f89375846ed5dd0d5e8f8f311d5d2cbd3c129",
         AGENT_ASSURANCE_SANTE_VIE_ID: (
-            "6d9bfbb782132caa5ce9eb757dfb552a9a0a30d2db3a36b1f8b800f5a7a57c95"
+            "762a8c5062a73af86b8619222e8c397e52fbc3464723856ca4a067df71de4b70"
         ),
     }
     for template_id, digest in pins.items():
@@ -138,7 +138,7 @@ def test_other_templates_are_unchanged_by_the_new_one() -> None:
 
 def test_digest_is_pinned(support: MandateTemplate) -> None:
     # Any change to the template content must come with a new version and a new pin.
-    assert support.digest() == "3d2d83ff8131a7ec0606ec2a40ec10e31b889ad6a847fff80976c4ffd6ddfbd0"
+    assert support.digest() == "1d016cb3bd9017f443d2144defc5fbc93a5f9a84e4de061487ac7ca61a3c5ac6"
 
 
 # --- Perimeter -----------------------------------------------------------------------
@@ -238,7 +238,7 @@ def test_kwargs_metadata_and_ceiling(support: MandateTemplate) -> None:
     assert "risk_classes" not in kwargs
     assert kwargs["metadata"] == {
         "template_id": "agent-support-client",
-        "template_version": "1.0.0",
+        "template_version": "1.0.1",
         "template_digest": support.digest(),
         "template_status": "provisional",
     }

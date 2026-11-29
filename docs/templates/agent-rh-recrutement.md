@@ -24,7 +24,7 @@ perimeter itself.
 
 This template is a **provisional** sector baseline (`stewardship` in the JSON below):
 
-- status: `provisional`, held by the AMR registry (mandatia.eu) until a body of the
+- status: `provisional`, held by the mandatia registry (mandatia.eu) until a body of the
   employment sector takes it over;
 - practitioner reviewers: none recorded. The list stays empty until a real review is
   recorded; no name is filled in for one.
@@ -42,13 +42,13 @@ When a body (board, committee) authorized the agent, the mandate can record its 
 - `interview.book` must not notify the candidate: a confirmation sent to the candidate
   is a candidate message, which this template forbids. Many calendar systems invite
   attendees by default: the system that receives the token must turn that off.
-- AMR does not check that a booked interview is for a candidate on a shortlist a human
+- The registry does not check that a booked interview is for a candidate on a shortlist a human
   approved. A principal who wants a human to confirm every booking leaves
   `interview.book` out, or narrows it with a short risk class.
 - The agent names the action type it asks a token for. The system that receives the
   token must map each real operation to the right type (a draft that is actually sent is
   `candidate_message.send`, `offer.send` or `rejection.send`).
-- AMR checks action types, not content: it does not read a shortlist to see whether its
+- The registry checks action types, not content: it does not read a shortlist to see whether its
   reasons are lawful, and it does not detect an emotion inference hidden inside an
   allowed action.
 - Delegation is off for mandates under this one. The agent must not have access to
@@ -163,7 +163,7 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
     "The agent names the action type it asks a token for: the system that receives the token must map each real operation to the right type (a draft that is actually sent is candidate_message.send, offer.send or rejection.send).",
     "No allowed action is irreversible, so the template sets no risk class; a mandate may add one.",
     "Delegation is off for mandates under this one. The agent must not have access to create_mandate itself, or it could register a new root mandate for a sub-agent.",
-    "When a body authorized the agent, record its decision (organ_decision) with the persons or roles it designates. AMR records what the principal declares: it does not check that the decision exists or that the people named are who they say."
+    "When a body authorized the agent, record its decision (organ_decision) with the persons or roles it designates. The registry records what the principal declares: it does not check that the decision exists or that the people named are who they say."
   ],
   "organ_decision": "optional",
   "perimeter": {
@@ -195,13 +195,13 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
   "sector": "employment",
   "stewardship": {
     "handover": "Provisional baseline published by the registry until a body of the employment sector takes it over; that body then holds the template and its versions.",
-    "held_by": "AMR registry (mandatia.eu)",
+    "held_by": "mandatia registry (mandatia.eu)",
     "reviewers": [],
     "status": "provisional"
   },
   "summary": "Assist a recruiter: read the applications received, draft a job posting, propose a reasoned shortlist to a human recruiter, propose and book interview slots in the company calendar, draft candidate messages for a human to send. Never reject or select a candidate, send an offer, a rejection or any message to a candidate, recognize emotions, categorize people from biometric data, infer sensitive data, export candidate data, or create a sub-agent.",
   "template_id": "agent-rh-recrutement",
   "title": "Recruitment assistant agent (human decides on every candidate)",
-  "version": "1.0.0"
+  "version": "1.0.1"
 }
 ```

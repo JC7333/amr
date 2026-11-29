@@ -391,10 +391,10 @@ Each template published here is a provisional sector baseline. Its `stewardship`
 says so (status `provisional` until a body of the sector takes it over, who holds it,
 the practitioner reviewers recorded: none so far); the block is part of the template
 digest and its status is copied into the mandate metadata as `template_status`. The
-template's risk classes are minimum thresholds (for `agent-sante-rgpd`, version 1.3.1:
+template's risk classes are minimum thresholds (for `agent-sante-rgpd`, version 1.3.2:
 an order token lives at most 30 seconds and asks for a registry re-check;
-`agent-rh-recrutement` 1.0.0, `agent-credit` 1.0.0 and `agent-assurance-sante-vie` 1.0.0 set
-none, since none of their allowed actions is irreversible; `agent-support-client` 1.0.0 sets
+`agent-rh-recrutement` 1.0.1, `agent-credit` 1.0.1 and `agent-assurance-sante-vie` 1.0.1 set
+none, since none of their allowed actions is irreversible; `agent-support-client` 1.0.1 sets
 none either, and a mandate may add one for `commercial_gesture.grant`):
 `create_mandate_kwargs(risk_classes=[...])` may tighten them or add classes, and refuses
 with a `ValueError` anything that would loosen them.
@@ -1445,7 +1445,7 @@ tests/
 |---|---|---|
 | `AMR_DB_PATH` | `amr_mandates.db` | Path to the SQLite database file |
 | `AMR_LOG_LEVEL` | `INFO` | Logging verbosity |
-| `AMR_SERVER_NAME` | `Agent Mandate Registry` | MCP server display name |
+| `AMR_SERVER_NAME` | `mandatia` | MCP server display name |
 | `AMR_TOOL_PROFILE` | `full` | Tools this server exposes: `principal`, `agent`, `receiver` or `full` (see Quickstart) |
 | `AMR_SIGNING_KEY_PATH` | `amr_signing_key.pem` | Registry Ed25519 private key, created on first use; keep it out of version control |
 | `AMR_TOKEN_ISSUER` | `amr://localhost` | `iss` of tokens and attestations; set it to an identifier of your registry (e.g. `https://registry.example.org`) so receivers can tell registries apart |

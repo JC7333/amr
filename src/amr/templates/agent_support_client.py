@@ -9,13 +9,13 @@ customer's data, or create a sub-agent (delegation is off, and ``agent.create`` 
 forbidden).
 
 Every decision that goes against the customer (refusing a refund or a complaint,
-terminating, closing) is a forbidden action type: AMR enforces it on the action types,
+terminating, closing) is a forbidden action type: the registry enforces it on the action types,
 it does not read what an answer says. Granting a gesture is the only allowed action type
 meant to commit money: it must carry ``amount`` and ``currency``, at or below the ceiling.
 The template sets no risk class; a mandate may add one, for example to shorten the
 tokens of ``commercial_gesture.grant`` (``create_mandate_kwargs(risk_classes=...)``).
 
-This template is a provisional sector baseline (``stewardship``): published by the AMR
+This template is a provisional sector baseline (``stewardship``): published by the mandatia
 registry until a body of the customer support sector takes it over, with no practitioner
 review recorded yet.
 
@@ -28,7 +28,7 @@ from amr.templates.base import LegalReference, MandateTemplate, Stewardship
 
 AGENT_SUPPORT_CLIENT = MandateTemplate(
     template_id="agent-support-client",
-    version="1.0.0",
+    version="1.0.1",
     title="Customer support agent (human decides against the customer)",
     sector="customer-support",
     summary=(
@@ -105,12 +105,13 @@ AGENT_SUPPORT_CLIENT = MandateTemplate(
         "Legal references are pointers to check, not legal advice.",
         "Every decision that goes against the customer (refusing a refund or a "
         "complaint, terminating a contract, closing an account) stays with a human.",
-        "AMR does not read answers or routings: an answer must not carry a refusal or a "
+        "The registry does not read answers or routings: an answer must not carry a "
+        "refusal or a "
         "promise of money, and routing must not close a ticket; the system that receives "
         "the token checks that.",
         "The template does not say that the business must answer with an AI or that an "
         "AI answer meets the information duty of Art. 50(1): saying it is an AI is part "
-        "of the action type ticket.answer, and AMR does not read the answer.",
+        "of the action type ticket.answer, and the registry does not read the answer.",
         "The ceiling of a commercial gesture is 50 EUR per gesture by default; a mandate "
         "may lower it (create_mandate_kwargs(max_amount=...)), never raise it. There is no "
         "cumulative ceiling per period in this template: several gestures can add up, so "
@@ -128,13 +129,14 @@ AGENT_SUPPORT_CLIENT = MandateTemplate(
         "Delegation is off for mandates under this one. The agent must not have access to "
         "create_mandate itself, or it could register a new root mandate for a sub-agent.",
         "When a body authorized the agent, record its decision (organ_decision) with the "
-        "persons or roles it designates. AMR records what the principal declares: it does "
+        "persons or roles it designates. The registry records what the principal declares: it "
+        "does "
         "not check that the decision exists or that the people named are who they say.",
     ),
     organ_decision="optional",
     stewardship=Stewardship(
         status="provisional",
-        held_by="AMR registry (mandatia.eu)",
+        held_by="mandatia registry (mandatia.eu)",
         handover=(
             "Provisional baseline published by the registry until a body of the customer "
             "support sector takes it over; that body then holds the template and its "

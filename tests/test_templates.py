@@ -262,8 +262,8 @@ def test_template_is_immutable(sante: MandateTemplate) -> None:
 
 def test_health_template_digest_is_pinned(sante: MandateTemplate) -> None:
     # Any change to the template content must come with a new version and a new pin.
-    assert sante.version == "1.3.1"
-    assert sante.digest() == ("601cb8f9a3d6661c8ccb47d884a85d8ba3e80a1348e0821f25719844f2fab61d")
+    assert sante.version == "1.3.2"
+    assert sante.digest() == ("e2b3f3162df4727b9c37ab9302d996109e0dac774096372eec2648749c702924")
 
 
 def test_legal_reference_status_is_restricted() -> None:
@@ -291,7 +291,7 @@ def test_create_mandate_kwargs(sante: MandateTemplate) -> None:
     assert kwargs["amount_actions"] == ["supplies.order"]
     assert kwargs["metadata"] == {
         "template_id": "agent-sante-rgpd",
-        "template_version": "1.3.1",
+        "template_version": "1.3.2",
         "template_digest": sante.digest(),
         "template_status": "provisional",
     }
@@ -312,7 +312,7 @@ def test_principal_metadata_is_merged_and_template_keys_are_reserved(
     assert kwargs["metadata"] == {
         "client_ref": "CAB-001",
         "template_id": "agent-sante-rgpd",
-        "template_version": "1.3.1",
+        "template_version": "1.3.2",
         "template_digest": sante.digest(),
         "template_status": "provisional",
     }

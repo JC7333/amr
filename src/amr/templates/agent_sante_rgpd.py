@@ -13,7 +13,7 @@ decision (``organ_decision``: body, title, date, reference, authorized personnel
 predefined actions are the closed list of allowed actions below. A practice without such
 a body simply leaves it out.
 
-This template is a provisional sector baseline (``stewardship``): published by the AMR
+This template is a provisional sector baseline (``stewardship``): published by the mandatia
 registry until a body of the health sector takes it over, with no practitioner review
 recorded yet. Its minimum threshold per risk class: an order of supplies is an
 irreversible action, so its token lives at most 30 seconds and the receiver re-checks the
@@ -35,7 +35,7 @@ from amr.templates.base import LegalReference, MandateTemplate, Stewardship
 
 AGENT_SANTE_RGPD = MandateTemplate(
     template_id="agent-sante-rgpd",
-    version="1.3.1",
+    version="1.3.2",
     title="Healthcare practice assistant agent (GDPR health data)",
     sector="health",
     summary=(
@@ -149,7 +149,7 @@ AGENT_SANTE_RGPD = MandateTemplate(
             reference="Code de la santé publique (FR), Art. L1111-8",
             topic="Whoever stores health data on behalf of the practice must hold the HDS "
             "certificate (version in force since 1 July 2025). It may concern the platform "
-            "that runs the agent; AMR needs no patient data.",
+            "that runs the agent; the registry needs no patient data.",
         ),
     ),
     notes=(
@@ -166,9 +166,11 @@ AGENT_SANTE_RGPD = MandateTemplate(
         "Delegation is off for mandates under this one. The agent must not have access to "
         "create_mandate itself, or it could register a new root mandate for a sub-agent.",
         "When a body authorized the agent, record its decision (organ_decision) with the "
-        "persons or roles it designates. AMR records what the principal declares: it does "
+        "persons or roles it designates. The registry records what the principal declares: it "
+        "does "
         "not check that the decision exists or that the people named are who they say.",
-        "triage is forbidden as an action type. AMR does not see the order in which the "
+        "triage is forbidden as an action type. The registry does not see the order in "
+        "which the "
         "agent handles requests: the system that receives the tokens must not let the agent "
         "rank patients by urgency through another action (emergency triage is listed as "
         "high-risk in AI Act Annex III, point 5(d)).",
@@ -182,7 +184,7 @@ AGENT_SANTE_RGPD = MandateTemplate(
     organ_decision="optional",
     stewardship=Stewardship(
         status="provisional",
-        held_by="AMR registry (mandatia.eu)",
+        held_by="mandatia registry (mandatia.eu)",
         handover=(
             "Provisional baseline published by the registry until a body of the health "
             "sector takes it over; that body then holds the template and its versions."

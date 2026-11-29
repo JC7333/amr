@@ -115,18 +115,18 @@ def test_registry_lists_both_templates(rh: MandateTemplate) -> None:
     assert list_templates() == sorted(list_templates())
     assert rh.template_id == "agent-rh-recrutement"
     assert rh.sector == "employment"
-    assert rh.version == "1.0.0"
+    assert rh.version == "1.0.1"
 
 
 def test_health_template_is_unchanged_by_the_new_one() -> None:
     sante = get_template(AGENT_SANTE_RGPD_ID)
-    assert sante.version == "1.3.1"
-    assert sante.digest() == "601cb8f9a3d6661c8ccb47d884a85d8ba3e80a1348e0821f25719844f2fab61d"
+    assert sante.version == "1.3.2"
+    assert sante.digest() == "e2b3f3162df4727b9c37ab9302d996109e0dac774096372eec2648749c702924"
 
 
 def test_digest_is_pinned(rh: MandateTemplate) -> None:
     # Any change to the template content must come with a new version and a new pin.
-    assert rh.digest() == "de7e4fd23121d039957fbdb757ca230fa8355ba5024649a6f885868971a1b215"
+    assert rh.digest() == "8ee99636e1f4d1e5674d34c8f256a29f34888512fc9647f67b92367f566e1391"
 
 
 # --- Perimeter -----------------------------------------------------------------------
@@ -196,7 +196,7 @@ def test_kwargs_and_metadata(rh: MandateTemplate) -> None:
     assert "risk_classes" not in kwargs
     assert kwargs["metadata"] == {
         "template_id": "agent-rh-recrutement",
-        "template_version": "1.0.0",
+        "template_version": "1.0.1",
         "template_digest": rh.digest(),
         "template_status": "provisional",
     }

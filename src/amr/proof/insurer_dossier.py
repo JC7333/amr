@@ -320,10 +320,10 @@ def render_html(dossier: dict[str, Any], digest: str, key_id: str) -> str:
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AMR insurer dossier {_e(m["id"])}</title><style>{_CSS}</style></head>
+<title>mandatia insurer dossier {_e(m["id"])}</title><style>{_CSS}</style></head>
 <body>
 <h1>Insurer dossier: mandate of an AI agent</h1>
-<p class="muted">Agent Mandate Registry · dossier version {_e(dossier["dossier_version"])} ·
+<p class="muted">mandatia · dossier version {_e(dossier["dossier_version"])} ·
 generated {_e(dossier["generated_at"])} · period {_e(period["start"])} to {_e(period["end"])}</p>
 <h2>1. The mandate</h2><table>{_rows(mandate_rows)}</table>
 <h2>2. Perimeter (enforced when a token is requested)</h2>

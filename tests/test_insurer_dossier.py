@@ -516,6 +516,17 @@ async def test_html_view_is_self_contained_and_escaped() -> None:
     assert "250 EUR" in page
 
 
+async def test_html_view_shows_the_public_name() -> None:
+    # Decision of 2026-11-29: an insurer reads "mandatia", never the internal name.
+    root = await _root()
+    page = (await _export(root, format="html"))["html"]
+
+    assert "<title>mandatia insurer dossier " in page
+    assert "mandatia · dossier version" in page
+    assert "Agent Mandate Registry" not in page
+    assert "AMR insurer dossier" not in page
+
+
 async def test_json_format_has_no_html() -> None:
     root = await _root()
     assert "html" not in await _export(root)

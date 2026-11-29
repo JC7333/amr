@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     db_path: Path = Path("amr_mandates.db")
     hash_algorithm: str = "sha256"
     log_level: str = "INFO"
-    server_name: str = "Agent Mandate Registry"
+    server_name: str = "mandatia"
     server_version: str = "0.1.3"
 
     # Which tools the server exposes (see amr.server.TOOL_PROFILES): "full" (every tool),
