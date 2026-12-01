@@ -527,9 +527,10 @@ async def get_proof(
 ) -> str:
     """Generate a complete Proof Pack for a mandate: authorization, declared actions, integrity.
 
-    The Proof Pack documents the full mandate chain for regulatory compliance (EU AI Act Art.26,
-    eIDAS 2.0). It includes the mandate details, the actions the agent declared with
-    log_action (its declarations, not a proof that they took place), mandate events, and
+    The Proof Pack documents the full mandate chain as evidence for oversight and record-keeping
+    (EU AI Act Art.26, eIDAS 2.0); it does not by itself make a system compliant. It
+    includes the mandate details, the actions the agent declared with log_action (its
+    declarations, not a proof that they took place), mandate events, and
     cryptographic chain integrity verification.
 
     Args:
@@ -935,13 +936,17 @@ async def get_proof(
             },
             "compliance_notes": {
                 "ai_act_art26": (
-                    "This Proof Pack documents the mandate chain for AI Act Art.26 compliance. "
-                    "It records the principal's authorization, agent scope, legal basis, "
-                    "and a cryptographically chained action log."
+                    "This Proof Pack records the principal's authorization, the agent's scope, "
+                    "the stated legal basis, and the actions the agent declared, in a "
+                    "cryptographically chained log. It can serve as evidence for the "
+                    "human-oversight and record-keeping duties of deployers under AI Act "
+                    "Art.26; it does not by itself make a system compliant."
                 ),
                 "retention": (
-                    "Logs must be retained for minimum 6 months per AI Act Art.26(6). "
-                    "This Proof Pack should be archived securely."
+                    "AI Act Art.26(6): deployers of high-risk AI systems keep the logs the "
+                    "system generates, to the extent they are under their control, for at "
+                    "least six months, unless other Union or national law provides otherwise. "
+                    "Archive this Proof Pack securely."
                 ),
             },
         }
