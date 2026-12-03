@@ -33,6 +33,7 @@ async def prepare_mandate_pdf(
     max_delegation_depth: int | None = None,
     validation_actions: list[str] | None = None,
     suspension_keys: list[str] | None = None,
+    suspension_resume_by_two_keys: bool = False,
 ) -> str:
     """Return the mandate as a PDF for the principal to sign with its own signature tool.
 
@@ -89,6 +90,7 @@ async def prepare_mandate_pdf(
             max_delegation_depth=max_delegation_depth,
             validation_actions=validation_actions,
             suspension_keys=suspension_keys,
+            suspension_resume_by_two_keys=suspension_resume_by_two_keys,
         )
     )
     if "error" in prepared:

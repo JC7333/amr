@@ -1,6 +1,6 @@
 # Mandate suspension
 
-Status: v1 (schema v15). A pause that the principal can lift, next to revocation, which
+Status: v1 (schema v15); lifting by two keys, schema v16. A pause that the principal can lift, next to revocation, which
 stays final. Asked by a consultant in agent security (23 and 25/11/2026): cutting must
 be easier than granting, with a key designated in advance.
 
@@ -17,6 +17,19 @@ be easier than granting, with a key designated in advance.
   profile as the principal, so this signature is what keeps it from lifting the
   suspension it made. A principal without a registered key cannot resume
   (`principal_key_not_registered`); it can revoke and grant a new mandate.
+- **Resume by two key holders** (opt-in, asked by the same consultant on 26/11/2026):
+  when the principal sets `suspension_resume_by_two_keys: true` in `create_mandate`
+  (it needs at least two `suspension_keys`), two different designated keys, signing
+  the same resumption, lift the suspension in one `resume_mandate` call
+  (`holder_signatures`: exactly two `{public_key, signature, signed_at}`). One key
+  alone never lifts it, the same key twice is refused (`suspension_keys_not_distinct`),
+  and so is a key the mandate does not designate. The key that suspended may be one of
+  the two. The option is sealed in the perimeter (present only when true, so a mandate
+  without it keeps its exact form and hash) and covered by the principal's signature;
+  it is not inherited by sub-mandates. Without it, holder signatures are refused
+  (`suspension_resume_by_two_keys_not_allowed`) and only the principal lifts a
+  suspension, as before. A holder signature outside the freshness window is refused
+  with `suspension_signature_stale`.
 - A suspension key must be a real Ed25519 key: the small-order points, whose
   signatures anyone can forge, are refused (`perimeter_invalid`). The registry asks
   for no proof that someone holds the key.
@@ -36,7 +49,9 @@ Canonical JSON (sorted keys, no whitespace, UTF-8), built by
 ```
 
 `action` is `suspend` (signed by the designated key, whose `key_id` is in the payload)
-or `resume` (signed by the principal's registered key). `signed_at` must be within
+or `resume` (signed by the principal's registered key, or by each of the two designated
+keys, each with its own `key_id` and `signed_at`, built with
+`prepare_suspension_signature(..., "resume", reason, public_key)`). `signed_at` must be within
 `AMR_PRINCIPAL_SIGNATURE_MAX_AGE_SECONDS` (default 900) of the registry clock. A
 signature binds the action, the mandate, the principal, the reason and the key: it
 cannot be reused for another mandate, another reason or the other action, and a
@@ -50,7 +65,16 @@ Nothing is updated in place. Each suspension or resumption appends:
 - one row to `mandate_suspensions` (`action` = `suspend` or `resume`, reason, time,
   key id, public key, signature, signed payload), chained with SHA-256 to the previous
   row of that table and anchored to the mandate's own `chain_hash`;
-- one `suspended` or `resumed` row to `mandate_events`.
+- one `suspended` or `resumed` row to `mandate_events`;
+- for a resumption by two keys, the first key's signature in the `mandate_suspensions`
+  row and the second key's in `mandate_suspension_cosignatures` (one row, keyed by the
+  suspension row's id); the second signature is sealed in the row's `chain_hash`
+  (field `cosignature`, present only then, so older rows keep their hash). A signature
+  already recorded in either table is refused, on both paths
+  (`suspension_signature_replayed` for two keys, `principal_signature_replayed` for the
+  principal): if the principal's own key is also a suspension key, its resume bytes are
+  the same as a holder's. `get_proof` reads a signature recorded twice for a mandate as
+  `suspensions_valid: false`.
 
 The latest row of a mandate says whether the suspension is in force. The `mandates`
 row keeps its stored status.
@@ -74,7 +98,8 @@ status stays `revoked`.
 `suspensions_valid` is `null` when the mandate was never suspended, and `true` only if
 the records alternate (suspend, resume, ...), each `chain_hash` recomputes, each
 suspension is signed by a key the mandate designates, each resumption is signed by the
-principal's registered key, and every `suspended` and
+principal's registered key or, if the mandate allows it, by two different designated
+keys (both re-verified), and every `suspended` and
 `resumed` event still has its record.
 
 ## Errors
@@ -82,7 +107,8 @@ principal's registered key, and every `suspended` and
 `invalid_input`, `mandate_not_found`, `mandate_already_revoked`,
 `mandate_already_suspended`, `mandate_not_suspended`, `suspension_not_designated`,
 `suspension_key_not_designated`, `suspension_signature_invalid`,
-`suspension_signature_replayed`, `public_key_invalid`, and the principal signature codes
+`suspension_signature_replayed`, `suspension_resume_by_two_keys_not_allowed`,
+`suspension_keys_not_distinct`, `suspension_signature_stale`, `public_key_invalid`, and the principal signature codes
 of `revoke_mandate` (`principal_signature_required`, `principal_signature_incomplete`,
 `principal_signature_invalid`, `principal_signature_stale`,
 `principal_key_not_registered`, `principal_signature_replayed`, `signed_at_invalid`).
@@ -94,10 +120,14 @@ of `revoke_mandate` (`principal_signature_required`, `principal_signature_incomp
   revocation.
 - The registry checks that the key is designated and that it signed; it does not know
   who holds the key. Designating a key is the principal's decision.
-- Lifting a suspension needs the principal alone; a resumption by two key holders
-  together is not implemented.
+- Two holders sign in one call: the registry does not collect the two signatures over
+  two separate calls. Each signature must be within the freshness window when the call
+  is made.
+- `get_proof` and the insurer dossier show who lifted a suspension; the public registry
+  export shows the status only (active again) and the option in the perimeter, not the
+  history.
 - The anchor of a registry timestamp (`prepare_registry_timestamp`, anchor format v1)
-  does not cover `mandate_suspensions`.
+  does not cover `mandate_suspensions` nor `mandate_suspension_cosignatures`.
 - A row deleted from `mandate_suspensions` lifts the suspension for every reader;
   `get_proof` then shows `suspensions_valid: false` (the event remains), and deleting a
   row of another mandate breaks the recomputed chain of the next one.

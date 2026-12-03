@@ -244,6 +244,19 @@ CREATE TABLE IF NOT EXISTS mandate_suspensions (
 
 CREATE INDEX IF NOT EXISTS idx_mandate_suspensions_mandate
     ON mandate_suspensions(mandate_id, id);
+
+-- Second signature of a resumption made by two designated suspension keys together
+-- (perimeter suspension_resume_by_two_keys): the first key signs in mandate_suspensions,
+-- the second here, one row per resumption. Append-only; sealed in the chain_hash of the
+-- mandate_suspensions row it belongs to.
+CREATE TABLE IF NOT EXISTS mandate_suspension_cosignatures (
+    suspension_id   INTEGER PRIMARY KEY REFERENCES mandate_suspensions(id),
+    key_id          TEXT NOT NULL,
+    public_key      TEXT NOT NULL,
+    signature       TEXT NOT NULL UNIQUE,
+    signed_at       TEXT NOT NULL,
+    signed_payload  TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_action_receipts_mandate ON action_receipts(mandate_id);
 CREATE INDEX IF NOT EXISTS idx_token_validations_mandate ON token_validations(mandate_id);
 CREATE INDEX IF NOT EXISTS idx_action_log_tokens_mandate ON action_log_tokens(mandate_id);
@@ -318,7 +331,8 @@ async def init_db(db_path: Path | str | None = None) -> None:
     4: principal signatures, 5: issued attestations, 6: mandate revocations,
     7: token amounts for cumulative ceilings, 8: action contests,
     9: did:web key domain proofs, 10: signed mandate PDFs, 11: action log tokens,
-    12: token validations, 13: action receipts, 14: registry timestamps).
+    12: token validations, 13: action receipts, 14: registry timestamps,
+    15: mandate suspensions, 16: suspension cosignatures).
 
     Args:
         db_path: Path to the SQLite database file. Defaults to settings.db_path.
@@ -435,6 +449,12 @@ async def init_db(db_path: Path | str | None = None) -> None:
             "INSERT OR IGNORE INTO schema_version (version) VALUES (?)",
             (15,),
         )
+        # Schema v16: mandate_suspension_cosignatures, created by the script above
+        # (resumption by two designated keys). Existing rows and hashes are not modified.
+        await db.execute(
+            "INSERT OR IGNORE INTO schema_version (version) VALUES (?)",
+            (16,),
+        )
         await db.commit()
 
 
@@ -520,11 +540,20 @@ async def get_last_revocation_hash(db: aiosqlite.Connection) -> str:
 async def get_suspensions(
     db: aiosqlite.Connection, mandate_id: str
 ) -> list[aiosqlite.Row]:
-    """Return every suspension record of a mandate, oldest first."""
+    """Return every suspension record of a mandate, oldest first.
+
+    A resumption by two designated keys carries its second signature in the co_*
+    columns (None otherwise).
+    """
     cursor = await db.execute(
-        "SELECT id, mandate_id, action, reason, recorded_at, key_id, public_key, signature, "
-        "signed_at, signed_payload, chain_hash "
-        "FROM mandate_suspensions WHERE mandate_id = ? ORDER BY id ASC",
+        "SELECT s.id, s.mandate_id, s.action, s.reason, s.recorded_at, s.key_id, "
+        "s.public_key, s.signature, s.signed_at, s.signed_payload, s.chain_hash, "
+        "c.key_id AS co_key_id, c.public_key AS co_public_key, "
+        "c.signature AS co_signature, c.signed_at AS co_signed_at, "
+        "c.signed_payload AS co_signed_payload "
+        "FROM mandate_suspensions AS s "
+        "LEFT JOIN mandate_suspension_cosignatures AS c ON c.suspension_id = s.id "
+        "WHERE s.mandate_id = ? ORDER BY s.id ASC",
         (mandate_id,),
     )
     return list(await cursor.fetchall())

@@ -55,10 +55,14 @@ without it keep their exact canonical form.
 
 Suspension keys (``suspension_keys``) are the Ed25519 public keys the principal
 designates, when it grants the mandate, to pause it at once (suspend_mandate): a
-security officer, an on-call person. Each key can only suspend; lifting a suspension
-is the principal's (resume_mandate). They are the mandate's own and are not inherited
+security officer, an on-call person. Each key alone can only suspend; lifting
+a suspension is the principal's (resume_mandate), unless the option below is
+set. They are the mandate's own and are not inherited
 by a sub-mandate: suspending a mandate already cuts every sub-mandate below it.
-Perimeters without them keep their exact canonical form.
+Perimeters without them keep their exact canonical form. With
+``suspension_resume_by_two_keys`` (at least two keys), the principal also allows two
+different designated keys, signing together, to lift a suspension; one key alone never
+does. Perimeters without it keep their exact canonical form.
 """
 
 import hashlib
@@ -288,6 +292,7 @@ class Perimeter(BaseModel):
     risk_classes: tuple[RiskClass, ...] = Field(default=(), max_length=MAX_RISK_CLASSES)
     validation_actions: tuple[str, ...] = Field(default=(), max_length=MAX_PATTERNS)
     suspension_keys: tuple[str, ...] = Field(default=(), max_length=MAX_SUSPENSION_KEYS)
+    suspension_resume_by_two_keys: bool = Field(default=False, strict=True)
 
     @field_validator("suspension_keys")
     @classmethod
@@ -338,6 +343,8 @@ class Perimeter(BaseModel):
             raise ValueError("period_max_amount and period_days must be given together")
         if self.amount_actions and not self.has_amount_limit:
             raise ValueError("amount_actions requires max_amount or period_max_amount")
+        if self.suspension_resume_by_two_keys and len(self.suspension_keys) < 2:
+            raise ValueError("suspension_resume_by_two_keys requires at least two suspension_keys")
         return self
 
     @property
@@ -384,7 +391,7 @@ class Perimeter(BaseModel):
 
         ``max_delegation_depth`` and the cumulative ceiling keys appear only when set, and
         ``risk_classes``, ``validation_actions`` and ``suspension_keys`` only when there is at
-        least one, so a
+        least one (``suspension_resume_by_two_keys`` only when true), so a
         perimeter without them keeps the exact form (and hashes) it had before they existed.
         """
         canonical: dict[str, Any] = {
@@ -406,6 +413,8 @@ class Perimeter(BaseModel):
             canonical["validation_actions"] = list(self.validation_actions)
         if self.suspension_keys:
             canonical["suspension_keys"] = list(self.suspension_keys)
+        if self.suspension_resume_by_two_keys:
+            canonical["suspension_resume_by_two_keys"] = True
         return canonical
 
     def to_json(self) -> str:
@@ -529,6 +538,7 @@ class Perimeter(BaseModel):
                 # The child's own keys: the parent's holders suspend the parent, which
                 # already cuts this branch.
                 suspension_keys=self.suspension_keys,
+                suspension_resume_by_two_keys=self.suspension_resume_by_two_keys,
             )
         except ValueError as exc:
             raise PerimeterError("perimeter_invalid", str(exc)) from exc
