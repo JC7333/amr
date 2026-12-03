@@ -257,6 +257,7 @@ async def prepare_mandate_signature(
     max_delegation_depth: int | None = None,
     validation_actions: list[str] | None = None,
     suspension_keys: list[str] | None = None,
+    suspension_resume_by_two_keys: bool = False,
 ) -> str:
     """Return the exact bytes a principal must sign to grant this mandate.
 
@@ -294,6 +295,7 @@ async def prepare_mandate_signature(
                 max_delegation_depth,
                 validation_actions,
                 suspension_keys,
+                suspension_resume_by_two_keys,
             )
         except ValidationError as exc:
             return _error("perimeter_invalid", str(exc))

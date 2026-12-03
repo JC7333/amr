@@ -185,7 +185,12 @@ def _perimeter_rows(perimeter: dict[str, Any] | None) -> list[tuple[str, str]]:
             [
                 (
                     "May suspend this mandate",
-                    f"{len(perimeter['suspension_keys'])} designated key(s)",
+                    f"{len(perimeter['suspension_keys'])} designated key(s)"
+                    + (
+                        "; two of them together, or the principal, may lift a suspension"
+                        if perimeter.get("suspension_resume_by_two_keys")
+                        else ""
+                    ),
                 )
             ]
             if perimeter.get("suspension_keys")
@@ -245,6 +250,10 @@ def render_html(dossier: dict[str, Any], digest: str, key_id: str) -> str:
         (
             "Suspension records (suspend_mandate)",
             _check(integrity.get("suspensions_valid"), "never suspended"),
+        ),
+        (
+            "Suspensions lifted by two designated keys together",
+            _e(integrity.get("resumptions_by_two_suspension_keys", 0)),
         ),
     ]
     sub_rows = [

@@ -174,7 +174,12 @@ def _summary(content: dict[str, Any]) -> list[tuple[str, str]]:
             (
                 "May suspend this mandate",
                 f"{len(perimeter['suspension_keys'])} designated key(s), listed in the exact"
-                " content below; only the principal lifts a suspension",
+                + (
+                    " content below; the principal, or two of these keys signing together,"
+                    " lifts a suspension"
+                    if perimeter.get("suspension_resume_by_two_keys")
+                    else " content below; only the principal lifts a suspension"
+                ),
             )
         )
     return rows

@@ -43,7 +43,9 @@ from amr.tools.record_action_receipt import mandate_receipts, registry_receipts_
 from amr.tools.registry_timestamp import mandate_timestamps
 from amr.tools.revoke_mandate import revocation_signature_valid
 from amr.tools.suspend_mandate import (
+    cosignature_record,
     designated_keys,
+    resume_by_two_keys_allowed,
     suspension_record_hash,
     suspension_signature_valid,
 )
@@ -62,7 +64,8 @@ async def _suspension_status(
     Integrity is None when the mandate was never suspended, else True only if the
     records alternate (suspend, resume, ...), each chain_hash recomputes, each
     suspension is signed by a key the mandate designates, each resumption is signed by
-    the principal's registered key, and every
+    the principal's registered key or, when the mandate allows it, by two different
+    designated keys, and every
     "suspended" and "resumed" event has its record (none deleted).
     """
     rows = [dict(row) for row in await get_suspensions(db, mandate_row["id"])]
@@ -89,6 +92,29 @@ async def _suspension_status(
                 if row["signature"] is not None
                 else None
             ),
+            **(
+                {
+                    "resumed_by": (
+                        "two_suspension_keys" if row["co_signature"] is not None else "principal"
+                    )
+                }
+                if row["action"] == "resume"
+                else {}
+            ),
+            **(
+                {
+                    "cosignature": {
+                        "signature": row["co_signature"],
+                        "signed_at": row["co_signed_at"],
+                        "key_id": row["co_key_id"],
+                        "public_key": row["co_public_key"],
+                        "payload": row["co_signed_payload"],
+                        "algorithm": "Ed25519",
+                    }
+                }
+                if row["co_signature"] is not None
+                else {}
+            ),
             "chain_hash": row["chain_hash"],
         }
         for row in rows
@@ -97,8 +123,10 @@ async def _suspension_status(
         return None, history, None
     try:
         keys = designated_keys(mandate_row["perimeter_json"])
+        two_keys_allowed = resume_by_two_keys_allowed(mandate_row["perimeter_json"])
     except ValueError:
         keys = ()
+        two_keys_allowed = False
     valid = events.get("suspended", 0) == sum(r["action"] == "suspend" for r in rows)
     valid = valid and events.get("resumed", 0) == sum(r["action"] == "resume" for r in rows)
     for index, row in enumerate(rows):
@@ -116,6 +144,23 @@ async def _suspension_status(
         elif row["action"] == "suspend":
             valid = valid and row["public_key"] in keys and suspension_signature_valid(
                 row, mandate_row["principal_id"], row["public_key"]
+            )
+        elif row["co_signature"] is not None:
+            # Lifted by two designated keys: allowed by the mandate, two different
+            # designated keys, each signature re-verified against its own key.
+            second = cosignature_record(row)
+            valid = valid and (
+                two_keys_allowed
+                and second is not None
+                and row["public_key"] in keys
+                and second["public_key"] in keys
+                and row["key_id"] != second["key_id"]
+                and suspension_signature_valid(
+                    row, mandate_row["principal_id"], row["public_key"]
+                )
+                and suspension_signature_valid(
+                    second, mandate_row["principal_id"], second["public_key"]
+                )
             )
         elif row["signature"] is not None:
             valid = valid and (
@@ -552,7 +597,9 @@ async def get_proof(
             "suspended" while a suspension is in force (suspend_mandate), with
             suspension ({suspended_at, reason, key_id, chain_hash} or null)
           - suspensions: every suspension and resumption of the mandate, oldest first
-            (action, reason, recorded_at, signature, chain_hash); chain_integrity
+            (action, reason, recorded_at, signature, chain_hash; a resumption also
+            has resumed_by, "principal" or "two_suspension_keys", and then the
+            second key's signature in cosignature); chain_integrity
             gains suspensions_valid (null when never suspended)
           - delegation_chain: dict with broken (bool: true when a mandate above this
             sub-mandate is revoked, expired, not active or missing, so the mandate is

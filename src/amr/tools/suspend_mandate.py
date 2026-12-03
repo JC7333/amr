@@ -3,8 +3,10 @@
 A suspension pauses a mandate at once and can be lifted; a revocation (revoke_mandate)
 is final. The principal designates, when it grants the mandate, the keys that may
 suspend it (perimeter suspension_keys): a security officer, an on-call person. Any one
-of them suspends alone, with its signature; only the principal lifts the suspension,
-always with the signature of its registered key.
+of them suspends alone, with its signature; the principal lifts the suspension, always
+with the signature of its registered key. When the principal allowed it in the mandate
+(perimeter suspension_resume_by_two_keys), two different designated keys, signing
+together in one call, can lift it too; one key alone never can.
 
 Append-only: each suspension or resumption is a row in mandate_suspensions (chained,
 SHA-256, anchored to the mandate's own chain_hash) plus a "suspended" or "resumed"
@@ -66,6 +68,16 @@ class SuspensionRequest(BaseModel):
     reason: str = Field(..., min_length=1, max_length=500)
 
 
+class HolderSignature(BaseModel):
+    """One designated key's signature of a resumption (resume by two keys)."""
+
+    model_config = {"extra": "forbid"}
+
+    public_key: str = Field(..., min_length=1, max_length=100)
+    signature: str = Field(..., min_length=1, max_length=200)
+    signed_at: str = Field(..., min_length=1, max_length=64)
+
+
 def suspension_payload(
     *,
     action: str,
@@ -111,7 +123,38 @@ def suspension_record_hash(record: dict[str, Any], mandate_chain_hash: str, prev
             "signed_at": record["signed_at"],
             "key_id": record["key_id"],
         }
+    # A resumption by two designated keys seals its second signature too. Records without
+    # one keep the exact hash they had before this field existed.
+    if record.get("co_signature") is not None:
+        hash_data["cosignature"] = {
+            "signature": record["co_signature"],
+            "signed_at": record["co_signed_at"],
+            "key_id": record["co_key_id"],
+        }
     return compute_hash(hash_data, previous)
+
+
+def cosignature_record(record: dict[str, Any]) -> dict[str, Any] | None:
+    """The second signature of a two-key resumption, shaped like a record, or None."""
+    if record.get("co_signature") is None:
+        return None
+    return {
+        "mandate_id": record["mandate_id"],
+        "action": record["action"],
+        "reason": record["reason"],
+        "key_id": record["co_key_id"],
+        "public_key": record["co_public_key"],
+        "signature": record["co_signature"],
+        "signed_at": record["co_signed_at"],
+        "signed_payload": record["co_signed_payload"],
+    }
+
+
+def resume_by_two_keys_allowed(perimeter_json: str | None) -> bool:
+    """True if the mandate lets two designated keys lift a suspension together."""
+    if not perimeter_json:
+        return False
+    return Perimeter.from_json(perimeter_json).suspension_resume_by_two_keys
 
 
 def suspension_signature_valid(
@@ -171,6 +214,7 @@ async def _record(
     reason: str,
     now: datetime,
     signature: dict[str, str] | None,
+    cosignature: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Append one suspension record and its event (the caller commits)."""
     record: dict[str, Any] = {
@@ -183,6 +227,11 @@ async def _record(
         "signature": signature["signature"] if signature else None,
         "signed_at": signature["signed_at"] if signature else None,
         "signed_payload": signature["payload"] if signature else None,
+        "co_key_id": cosignature["key_id"] if cosignature else None,
+        "co_public_key": cosignature["public_key"] if cosignature else None,
+        "co_signature": cosignature["signature"] if cosignature else None,
+        "co_signed_at": cosignature["signed_at"] if cosignature else None,
+        "co_signed_payload": cosignature["payload"] if cosignature else None,
     }
     record["chain_hash"] = suspension_record_hash(
         record, mandate["chain_hash"], await get_last_suspension_hash(db)
@@ -207,6 +256,19 @@ async def _record(
             record["chain_hash"],
         ),
     )
+    if cosignature is not None:
+        await db.execute(
+            "INSERT INTO mandate_suspension_cosignatures "
+            "(suspension_id, key_id, public_key, signature, signed_at, signed_payload) "
+            "VALUES (last_insert_rowid(), ?, ?, ?, ?, ?)",
+            (
+                record["co_key_id"],
+                record["co_public_key"],
+                record["co_signature"],
+                record["co_signed_at"],
+                record["co_signed_payload"],
+            ),
+        )
     await db.execute(
         "INSERT INTO mandate_events (mandate_id, event_type, timestamp, reason) "
         "VALUES (?, ?, ?, ?)",
@@ -232,14 +294,18 @@ async def prepare_suspension_signature(
     Nothing is written. To suspend, the holder of a key the mandate designates
     (suspension_keys) signs payload with that key, then calls suspend_mandate with the
     same mandate_id, reason, public_key and signed_at. To resume, the principal signs
-    with its registered key and calls resume_mandate.
+    with its registered key (public_key empty) and calls resume_mandate. When the
+    mandate allows a resumption by two keys (suspension_resume_by_two_keys), each of the
+    two holders asks for its own bytes with action "resume" and its public_key, signs
+    them, and both signatures go into one resume_mandate call (holder_signatures).
 
     Args:
         mandate_id: UUID of the mandate.
         action: "suspend" or "resume".
         reason: Why, as it will be recorded (1 to 500 characters).
-        public_key: To suspend: the designated public key that will sign (base64url
-                    Ed25519). Ignored to resume (the principal's registered key is used).
+        public_key: The designated public key that will sign (base64url Ed25519): to
+                    suspend, or to resume as one of two holders. Empty to resume as the
+                    principal (its registered key is used).
         signed_at: ISO 8601 timestamp with timezone. Default: now (UTC).
 
     Returns:
@@ -263,6 +329,22 @@ async def prepare_suspension_signature(
             return _error("mandate_not_found", f"no mandate '{req.mandate_id}'")
         if action == "suspend":
             signer = key_id(parse_public_key(public_key))
+        elif public_key:
+            # Resumption by two designated keys: this holder's own bytes.
+            if not resume_by_two_keys_allowed(mandate["perimeter_json"]):
+                return _error(
+                    "suspension_resume_by_two_keys_not_allowed",
+                    "this mandate does not let two suspension keys lift a suspension "
+                    "(suspension_resume_by_two_keys); only its principal can",
+                )
+            holder_raw = parse_public_key(public_key)
+            if b64url_encode(holder_raw) not in designated_keys(mandate["perimeter_json"]):
+                return _error(
+                    "suspension_key_not_designated",
+                    "this key is not one of the mandate's suspension_keys",
+                    "public_key",
+                )
+            signer = key_id(holder_raw)
         else:
             key_row = await get_principal_key(db, mandate["principal_id"])
             if key_row is None:
@@ -440,35 +522,69 @@ async def resume_mandate(
     reason: str,
     principal_signature: str | None = None,
     signed_at: str | None = None,
+    holder_signatures: list[dict[str, str]] | None = None,
 ) -> str:
-    """Lift the suspension of a mandate. Only the mandate's own principal can.
+    """Lift the suspension of a mandate: by its principal, or by two designated keys.
 
-    Always signed by the principal's registered key (register_principal_key), whatever
-    AMR_REQUIRE_PRINCIPAL_SIGNATURE says: build the bytes with
-    prepare_suspension_signature (action "resume"), sign them, and pass
-    principal_signature and signed_at. A key holder runs the same principal profile,
-    so the signature is what keeps it from lifting its own suspension. A principal
-    without a registered key cannot resume; it can revoke and grant a new mandate.
+    By the principal: always signed by its registered key (register_principal_key),
+    whatever AMR_REQUIRE_PRINCIPAL_SIGNATURE says. Build the bytes with
+    prepare_suspension_signature (action "resume", public_key empty), sign them, and
+    pass principal_signature and signed_at. A key holder runs the same principal
+    profile, so the signature is what keeps it from lifting its own suspension alone. A
+    principal without a registered key cannot resume this way.
+
+    By two key holders: only if the principal allowed it when granting the mandate
+    (suspension_resume_by_two_keys). Two different keys of the mandate's
+    suspension_keys each sign their own resume bytes (prepare_suspension_signature,
+    action "resume", with their public_key) for the same reason, and both signatures
+    go in holder_signatures, in one call, without principal_signature. One key alone,
+    the same key twice, or a key the mandate does not designate is refused.
 
     Args:
         mandate_id: UUID of the suspended mandate.
         reason: Why the suspension is lifted (1 to 500 characters).
-        principal_signature: Base64url Ed25519 signature of the resume payload (required).
-        signed_at: The signed_at placed in the payload (ISO 8601 with timezone).
+        principal_signature: Base64url Ed25519 signature of the resume payload by the
+                             principal's registered key.
+        signed_at: The signed_at placed in the principal's payload (ISO 8601 with
+                   timezone).
+        holder_signatures: Instead of the principal's signature: exactly two objects
+                           {public_key, signature, signed_at}, one per designated key.
 
     Returns:
         JSON string with keys: status ("resumed"), mandate_id, principal_id, reason,
-        resumed_at, principal_signature ({key_id, signed_at}), chain_hash.
+        resumed_at, resumed_by ("principal" or "two_suspension_keys"),
+        principal_signature ({key_id, signed_at} or null), holder_key_ids (two key ids
+        or null), chain_hash.
         On error: {"error": "...", "code": "..."} with code mandate_not_found,
-        mandate_already_revoked, mandate_not_suspended, invalid_input or a principal
-        signature code.
+        mandate_already_revoked, mandate_not_suspended, invalid_input,
+        suspension_resume_by_two_keys_not_allowed, suspension_key_not_designated,
+        suspension_keys_not_distinct, suspension_signature_invalid,
+        suspension_signature_replayed or a principal signature code.
     """
     db = None
     try:
         try:
             req = SuspensionRequest(mandate_id=mandate_id, reason=reason)  # type: ignore[arg-type]
+            holders = (
+                [HolderSignature.model_validate(h) for h in holder_signatures]
+                if holder_signatures is not None
+                else None
+            )
         except ValidationError as exc:
             return _error("invalid_input", exc.errors()[0]["msg"], validation_field(exc))
+        if holders is not None:
+            if principal_signature is not None or signed_at is not None:
+                return _error(
+                    "invalid_input",
+                    "give either principal_signature and signed_at, or holder_signatures",
+                    "holder_signatures",
+                )
+            if len(holders) != 2:
+                return _error(
+                    "invalid_input",
+                    "holder_signatures needs exactly two signatures, one per key",
+                    "holder_signatures",
+                )
         canonical_id = str(req.mandate_id)
         now = datetime.now(UTC)
 
@@ -478,47 +594,13 @@ async def resume_mandate(
         if mandate is None:
             return _error("mandate_not_found", f"no mandate '{canonical_id}'")
 
-        # Always signed: a key holder reaches the same tools as the principal (both use
-        # the principal profile), so only the principal's own key can lift a suspension.
-        key_row = await get_principal_key(db, mandate["principal_id"])
-        if principal_signature is None and signed_at is None:
-            raise PrincipalSignatureError(
-                "principal_signature_required",
-                "a suspension is lifted only with the principal's signature",
+        cosignature = None
+        if holders is not None:
+            signature, cosignature = _check_holders(mandate, req.reason, holders, now)
+        else:
+            signature = await _check_principal(
+                db, mandate, req.reason, principal_signature, signed_at, now
             )
-        if principal_signature is None or signed_at is None:
-            raise PrincipalSignatureError(
-                "principal_signature_incomplete",
-                "principal_signature and signed_at must be given together",
-            )
-        signature_raw = parse_signature(principal_signature)
-        _check_freshness(signed_at, now)
-        if key_row is None:
-            raise PrincipalSignatureError(
-                "principal_key_not_registered",
-                "no public key is registered for this principal (register_principal_key)",
-            )
-        payload = suspension_payload(
-            action="resume",
-            mandate_id=canonical_id,
-            principal_id=mandate["principal_id"],
-            reason=req.reason,
-            key_id=key_row["key_id"],
-            signed_at=signed_at,
-        )
-        if not verify(parse_public_key(key_row["public_key"]), payload, signature_raw):
-            raise PrincipalSignatureError(
-                "principal_signature_invalid",
-                "the signature does not match this resumption and the principal's "
-                "registered key",
-            )
-        signature = {
-            "key_id": key_row["key_id"],
-            "public_key": key_row["public_key"],
-            "signature": b64url_encode(signature_raw),
-            "signed_at": signed_at,
-            "payload": payload.decode("utf-8"),
-        }
 
         await db.execute("BEGIN IMMEDIATE")
         if await get_revocation(db, canonical_id) is not None:
@@ -527,7 +609,12 @@ async def resume_mandate(
         if not await is_suspended(db, canonical_id):
             await db.rollback()
             return _error("mandate_not_suspended", "this mandate is not suspended")
-        record = await _record(db, mandate, "resume", req.reason, now, signature)
+        if cosignature is not None and await _signature_used(
+            db, (signature["signature"], cosignature["signature"])
+        ):
+            await db.rollback()
+            return _error("suspension_signature_replayed", "this signature was already used")
+        record = await _record(db, mandate, "resume", req.reason, now, signature, cosignature)
         await db.commit()
         return json.dumps(
             {
@@ -536,10 +623,14 @@ async def resume_mandate(
                 "principal_id": mandate["principal_id"],
                 "reason": req.reason,
                 "resumed_at": record["recorded_at"],
+                "resumed_by": "two_suspension_keys" if cosignature else "principal",
                 "principal_signature": (
-                    {"key_id": signature["key_id"], "signed_at": signature["signed_at"]}
-                    if signature
-                    else None
+                    None
+                    if cosignature
+                    else {"key_id": signature["key_id"], "signed_at": signature["signed_at"]}
+                ),
+                "holder_key_ids": (
+                    [signature["key_id"], cosignature["key_id"]] if cosignature else None
                 ),
                 "chain_hash": record["chain_hash"],
             }
@@ -550,6 +641,8 @@ async def resume_mandate(
 
     except aiosqlite.IntegrityError as exc:
         if "signature" in str(exc):
+            if holder_signatures is not None:
+                return _error("suspension_signature_replayed", "this signature was already used")
             return _error(
                 "principal_signature_replayed", "this signature was already used"
             )
@@ -561,3 +654,121 @@ async def resume_mandate(
     finally:
         if db is not None:
             await db.close()
+
+
+async def _signature_used(db: aiosqlite.Connection, signatures: tuple[str, str]) -> bool:
+    """True if one of the two signatures is already recorded, as a first or second one."""
+    cursor = await db.execute(
+        "SELECT 1 FROM mandate_suspensions WHERE signature IN (?, ?) "
+        "UNION ALL SELECT 1 FROM mandate_suspension_cosignatures WHERE signature IN (?, ?)",
+        (*signatures, *signatures),
+    )
+    return await cursor.fetchone() is not None
+
+
+async def _check_principal(
+    db: aiosqlite.Connection,
+    mandate: aiosqlite.Row,
+    reason: str,
+    principal_signature: str | None,
+    signed_at: str | None,
+    now: datetime,
+) -> dict[str, str]:
+    """Check the principal's resume signature; return it ready to record."""
+    # Always signed: a key holder reaches the same tools as the principal (both use
+    # the principal profile), so only the principal's own key lifts a suspension alone.
+    key_row = await get_principal_key(db, mandate["principal_id"])
+    if principal_signature is None and signed_at is None:
+        raise PrincipalSignatureError(
+            "principal_signature_required",
+            "a suspension is lifted only with the principal's signature",
+        )
+    if principal_signature is None or signed_at is None:
+        raise PrincipalSignatureError(
+            "principal_signature_incomplete",
+            "principal_signature and signed_at must be given together",
+        )
+    signature_raw = parse_signature(principal_signature)
+    _check_freshness(signed_at, now)
+    if key_row is None:
+        raise PrincipalSignatureError(
+            "principal_key_not_registered",
+            "no public key is registered for this principal (register_principal_key)",
+        )
+    payload = suspension_payload(
+        action="resume",
+        mandate_id=mandate["id"],
+        principal_id=mandate["principal_id"],
+        reason=reason,
+        key_id=key_row["key_id"],
+        signed_at=signed_at,
+    )
+    if not verify(parse_public_key(key_row["public_key"]), payload, signature_raw):
+        raise PrincipalSignatureError(
+            "principal_signature_invalid",
+            "the signature does not match this resumption and the principal's "
+            "registered key",
+        )
+    return {
+        "key_id": key_row["key_id"],
+        "public_key": key_row["public_key"],
+        "signature": b64url_encode(signature_raw),
+        "signed_at": signed_at,
+        "payload": payload.decode("utf-8"),
+    }
+
+
+def _check_holders(
+    mandate: aiosqlite.Row,
+    reason: str,
+    holders: list[HolderSignature],
+    now: datetime,
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Check a resumption by two designated keys; return both signatures to record."""
+    if not resume_by_two_keys_allowed(mandate["perimeter_json"]):
+        raise PrincipalSignatureError(
+            "suspension_resume_by_two_keys_not_allowed",
+            "this mandate does not let two suspension keys lift a suspension "
+            "(suspension_resume_by_two_keys); only its principal can",
+        )
+    keys = designated_keys(mandate["perimeter_json"])
+    checked = []
+    for holder in holders:
+        public_key_raw = parse_public_key(holder.public_key)
+        signature_raw = parse_signature(holder.signature)
+        _check_freshness(holder.signed_at, now)
+        normalized_key = b64url_encode(public_key_raw)
+        if normalized_key not in keys:
+            raise PrincipalSignatureError(
+                "suspension_key_not_designated",
+                "this key is not one of the mandate's suspension_keys",
+            )
+        signer = key_id(public_key_raw)
+        payload = suspension_payload(
+            action="resume",
+            mandate_id=mandate["id"],
+            principal_id=mandate["principal_id"],
+            reason=reason,
+            key_id=signer,
+            signed_at=holder.signed_at,
+        )
+        if not verify(public_key_raw, payload, signature_raw):
+            raise PrincipalSignatureError(
+                "suspension_signature_invalid",
+                "a signature does not match this resumption and its key",
+            )
+        checked.append(
+            {
+                "key_id": signer,
+                "public_key": normalized_key,
+                "signature": b64url_encode(signature_raw),
+                "signed_at": holder.signed_at,
+                "payload": payload.decode("utf-8"),
+            }
+        )
+    if checked[0]["key_id"] == checked[1]["key_id"]:
+        raise PrincipalSignatureError(
+            "suspension_keys_not_distinct",
+            "the two signatures must come from two different designated keys",
+        )
+    return checked[0], checked[1]

@@ -43,6 +43,7 @@ def _build_perimeter(
     max_delegation_depth: int | None = None,
     validation_actions: list[str] | None = None,
     suspension_keys: list[str] | None = None,
+    suspension_resume_by_two_keys: bool = False,
 ) -> Perimeter | None:
     """Build the structured perimeter, or None for a legacy free-text mandate.
 
@@ -60,6 +61,7 @@ def _build_perimeter(
         and max_delegation_depth is None
         and validation_actions is None
         and suspension_keys is None
+        and not suspension_resume_by_two_keys
         and not delegation_allowed
     ):
         return None
@@ -81,6 +83,7 @@ def _build_perimeter(
         risk_classes=tuple(risk_classes or ()),  # type: ignore[arg-type]
         validation_actions=tuple(validation_actions or ()),
         suspension_keys=tuple(suspension_keys or ()),
+        suspension_resume_by_two_keys=suspension_resume_by_two_keys,
     )
 
 
@@ -271,6 +274,7 @@ async def create_mandate(
     max_delegation_depth: int | None = None,
     validation_actions: list[str] | None = None,
     suspension_keys: list[str] | None = None,
+    suspension_resume_by_two_keys: bool = False,
 ) -> str:
     """Create and register a new mandate: the written authorization a
     principal (a person or a body) gives for an AI agent to act on its behalf.
@@ -381,6 +385,11 @@ async def create_mandate(
                          a suspension (resume_mandate, signed with its registered
                          key). Needs allowed_actions. Not
                          inherited by sub-mandates (suspending this mandate cuts them).
+        suspension_resume_by_two_keys: Optional. True also lets two different
+                         designated suspension keys, signing together, lift a
+                         suspension (resume_mandate with holder_signatures); one key
+                         alone never can. Needs at least two suspension_keys.
+                         Default false: only the principal lifts a suspension.
 
     Returns:
         JSON string with keys: status, mandate_id, principal_id, agent_id,
@@ -412,6 +421,7 @@ async def create_mandate(
                 max_delegation_depth,
                 validation_actions,
                 suspension_keys,
+                suspension_resume_by_two_keys,
             )
         except ValidationError as exc:
             return _error("perimeter_invalid", str(exc))

@@ -86,6 +86,11 @@ def _integrity(proof: dict[str, Any]) -> dict[str, Any]:
         "principal_signature_valid": chain["principal_signature_valid"],
         "revocation_signature_valid": chain.get("revocation_signature_valid"),
         "suspensions_valid": chain.get("suspensions_valid"),
+        "resumptions_by_two_suspension_keys": sum(
+            1
+            for entry in proof.get("suspensions", [])
+            if entry.get("resumed_by") == "two_suspension_keys"
+        ),
         "contests_intact": chain.get("contests_intact"),
         "contested_actions": len(proof.get("action_contests", [])),
         "principal_key_id": signature["key_id"] if signature else None,

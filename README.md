@@ -116,8 +116,9 @@ With `agent`, `create_mandate` refuses a mandate without `parent_mandate_id`
    valid until they expire, except for a receiver that re-checks the token with
    `check_action_token`.
    To pause rather than end, `suspend_mandate`: a key the principal designated in the
-   mandate (`suspension_keys`) stops it at once, and only the principal lifts the pause
-   (`resume_mandate`).
+   mandate (`suspension_keys`) stops it at once, and the principal lifts the pause
+   (`resume_mandate`), or two designated keys together if the mandate allows it
+   (`suspension_resume_by_two_keys`).
 7. `get_proof(mandate_id)`: the full audit bundle (mandate, actions, integrity).
    If the agent already did something it should not have, `contest_action(mandate_id,
    action_id, reason, response_days)` records that the act is disputed, and
@@ -906,6 +907,19 @@ public_key)`, signs them with its key, and passes the signature.
 principal builds its bytes with `prepare_suspension_signature(mandate_id, "resume",
 reason)`.
 
+**Lifting with two keys (opt-in).** With `suspension_resume_by_two_keys=true` in
+`create_mandate` (at least two `suspension_keys`), the principal also allows two
+different designated keys, signing together, to lift a suspension; one key alone
+never can. The option is sealed in the perimeter like the keys (a mandate without it
+keeps its exact form and hash, and only its principal lifts a suspension). Each holder
+builds its bytes with `prepare_suspension_signature(mandate_id, "resume", reason,
+public_key)` and signs them; both signatures go in one call:
+`resume_mandate(mandate_id, reason, holder_signatures=[{public_key, signature,
+signed_at}, {...}])`. The same key twice, a key the mandate does not designate, a
+signature for another reason or action, or a signature already used is refused.
+`get_proof` shows `resumed_by: "two_suspension_keys"` and the second signature in
+`cosignature`; the insurer dossier counts `resumptions_by_two_suspension_keys`.
+
 **Effect, while suspended:** `issue_action_token`, `issue_mandate_attestation` and
 `check_action_token` refuse the mandate (`mandate_status_suspended`) and every
 sub-mandate below it (`parent_mandate_suspended`); `log_action` records nothing;
@@ -920,6 +934,7 @@ A revoked mandate cannot be suspended or resumed: revocation stays final.
 
 Errors: `suspension_not_designated`, `suspension_key_not_designated`,
 `suspension_signature_invalid`, `suspension_signature_replayed`,
+`suspension_resume_by_two_keys_not_allowed`, `suspension_keys_not_distinct`,
 `mandate_already_suspended`, `mandate_not_suspended`, `mandate_already_revoked`, and
 the principal signature codes of `revoke_mandate`. A suspension key must be a real
 Ed25519 key: the small-order points, whose signatures anyone can forge, are refused
