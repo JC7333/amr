@@ -1,9 +1,10 @@
 """The receiver gate example: a tool runs only with a token signed for that very action.
 
 The demonstration runs end to end (each step checked), and the gate itself is tested
-call by call: no token, forged or wrong-algorithm token, wrong audience or issuer,
-expired token, token of another action or another action type, mandate withdrawn or
-suspended after the token was issued, and the receipt left in the registry.
+call by call: no token, the same token twice, forged or unsigned token, wrong audience
+or issuer, expired token, token of another action, of other arguments or of another
+action type, mandate withdrawn or suspended after the token was issued, and the receipt
+left in the registry.
 """
 
 import base64
@@ -32,6 +33,7 @@ DOC_FR = ROOT / "docs" / "receiver-gate.fr.md"
 EXPECTED_STEPS = (
     "ok: a mandate for the billing agent is registered",
     "ok: a call with the token for this payment runs, and the receipt says executed",
+    "ok: the same token a second time is refused (token_already_used)",
     "ok: a call without a token is refused (token_missing)",
     "ok: an expired token is refused (token_expired), and the refusal is recorded",
     "ok: a token for paying INV-1 does not pay INV-9 (action_mismatch)",
@@ -114,17 +116,18 @@ def _gate(registry=None, public_key=None, audience: str = RECEIVER, issuer=None)
 
 class Tool:
     def __init__(self) -> None:
-        self.calls = 0
+        self.calls: list[dict] = []
 
-    async def __call__(self) -> str:
-        self.calls += 1
+    async def __call__(self, **arguments: str) -> str:
+        self.calls.append(arguments)
         return "done"
 
 
 async def _call(gate, token, tool=None, action="pay INV-1", action_type="invoice.pay",
-                metadata=None, irreversible=True):
+                arguments=None, irreversible=True):
     return await gate.call(tool or Tool(), token=token, action=action, action_type=action_type,
-                           metadata=metadata or {"invoice": "INV-1"}, irreversible=irreversible)
+                           arguments=arguments or {"invoice": "INV-1"},
+                           irreversible=irreversible)
 
 
 # --- the demonstration --------------------------------------------------------------
@@ -144,7 +147,7 @@ def test_the_demonstration_runs_and_checks_every_step() -> None:
 def test_the_documentation_names_the_example_and_every_refusal(doc: Path) -> None:
     text = doc.read_text(encoding="utf-8")
     assert "examples/receiver_gate.py" in text
-    for reason in ("token_missing", "token_expired", "action_mismatch",
+    for reason in ("token_missing", "token_already_used", "token_expired", "action_mismatch",
                    "action_type_mismatch", "mandate_status_revoked", "check_action_token",
                    "record_action_receipt"):
         assert reason in text, (doc.name, reason)
@@ -159,7 +162,7 @@ async def test_a_valid_call_runs_once_and_leaves_an_executed_receipt(temp_db: Pa
     tool = Tool()
     result = await _call(_gate(registry), await _token(mid), tool)
     assert result.allowed and result.reason == "ok" and result.result == "done"
-    assert tool.calls == 1
+    assert tool.calls == [{"invoice": "INV-1"}]
     assert registry.receipts == [("executed", None)]
     assert result.receipt["outcome"] == "executed"
     proof = json.loads(await get_proof(mid))
@@ -171,7 +174,7 @@ async def test_no_token_no_call(temp_db: Path) -> None:
     for token in (None, ""):
         result = await _call(_gate(), token, tool)
         assert not result.allowed and result.reason == "token_missing"
-    assert tool.calls == 0
+    assert tool.calls == []
 
 
 async def test_a_token_signed_by_another_key_is_refused(temp_db: Path) -> None:
@@ -186,7 +189,7 @@ async def test_a_token_signed_by_another_key_is_refused(temp_db: Path) -> None:
         result = await _call(_gate(registry), forged, tool, irreversible=irreversible)
         assert not result.allowed and result.reason == "bad_signature"
         assert result.receipt is None and registry.checks == []
-    assert tool.calls == 0
+    assert tool.calls == []
 
 
 async def test_an_unsigned_token_is_refused(temp_db: Path) -> None:
@@ -197,7 +200,7 @@ async def test_an_unsigned_token_is_refused(temp_db: Path) -> None:
     tool = Tool()
     result = await _call(_gate(), f"{header}.{body}.", tool)
     assert not result.allowed and result.reason == "malformed"
-    assert tool.calls == 0
+    assert tool.calls == []
 
 
 async def test_a_token_for_another_receiver_is_refused(temp_db: Path) -> None:
@@ -205,7 +208,7 @@ async def test_a_token_for_another_receiver_is_refused(temp_db: Path) -> None:
     tool = Tool()
     result = await _call(_gate(audience="receiver:someone-else"), await _token(mid), tool)
     assert not result.allowed and result.reason == "wrong_audience"
-    assert tool.calls == 0
+    assert tool.calls == []
 
 
 async def test_a_token_from_another_issuer_is_refused(temp_db: Path) -> None:
@@ -213,7 +216,7 @@ async def test_a_token_from_another_issuer_is_refused(temp_db: Path) -> None:
     tool = Tool()
     result = await _call(_gate(issuer="amr://another-registry"), await _token(mid), tool)
     assert not result.allowed and result.reason == "wrong_issuer"
-    assert tool.calls == 0
+    assert tool.calls == []
 
 
 async def test_an_expired_token_is_refused_and_recorded(temp_db: Path) -> None:
@@ -233,21 +236,21 @@ async def test_an_expired_token_is_refused_and_recorded(temp_db: Path) -> None:
     result = await _call(_gate(offline), token, tool, irreversible=False)
     assert not result.allowed and result.reason == "token_expired"
     assert offline.checks == []
-    assert tool.calls == 0
+    assert tool.calls == []
 
 
 async def test_a_token_for_another_action_is_refused(temp_db: Path) -> None:
-    mid = await _mandate()
-    token = await _token(mid)
     tool = Tool()
-    for kwargs in ({"action": "pay INV-9"}, {"metadata": {"invoice": "INV-9"}}):
+    for kwargs in ({"action": "pay INV-9"}, {"arguments": {"invoice": "INV-9"}},
+                   {"arguments": {"invoice": "INV-1", "amount": "999"}}):
         for irreversible in (True, False):  # offline alone must see it too
             registry = Recorder()
-            result = await _call(_gate(registry), token, tool, irreversible=irreversible,
-                                 **kwargs)
+            mid = await _mandate()  # one token per (mandate, action) at a time
+            result = await _call(_gate(registry), await _token(mid), tool,
+                                 irreversible=irreversible, **kwargs)
             assert not result.allowed and result.reason == "action_mismatch", kwargs
             assert registry.checks == []
-    assert tool.calls == 0
+    assert tool.calls == []
 
 
 async def test_a_token_for_another_action_type_is_refused(temp_db: Path) -> None:
@@ -256,7 +259,7 @@ async def test_a_token_for_another_action_type_is_refused(temp_db: Path) -> None
     tool = Tool()
     result = await _call(_gate(), token, tool)
     assert not result.allowed and result.reason == "action_type_mismatch"
-    assert tool.calls == 0
+    assert tool.calls == []
 
 
 async def test_a_withdrawn_mandate_is_seen_before_an_irreversible_action(temp_db: Path) -> None:
@@ -269,7 +272,7 @@ async def test_a_withdrawn_mandate_is_seen_before_an_irreversible_action(temp_db
     assert not result.allowed and result.reason == "mandate_status_revoked"
     assert registry.checks == [token]
     assert registry.receipts == [("refused", "mandate_status_revoked")]
-    assert tool.calls == 0
+    assert tool.calls == []
 
 
 async def test_a_reversible_action_skips_the_registry_unless_the_token_asks(
@@ -286,3 +289,78 @@ async def test_a_reversible_action_skips_the_registry_unless_the_token_asks(
     result = await _call(_gate(registry), token, irreversible=False)
     assert not result.allowed and result.reason == "mandate_status_revoked"
     assert registry.checks == [token]
+
+
+async def test_the_same_token_twice_runs_once(temp_db: Path) -> None:
+    mid = await _mandate()
+    token = await _token(mid)
+    registry = Recorder()
+    gate = _gate(registry)
+    tool = Tool()
+    first = await _call(gate, token, tool)
+    second = await _call(gate, token, tool)
+    assert first.allowed
+    assert not second.allowed and second.reason == "token_already_used"
+    assert tool.calls == [{"invoice": "INV-1"}]
+    assert registry.receipts == [("executed", None)]
+
+
+async def test_a_token_refused_once_stays_refused(temp_db: Path) -> None:
+    """A refusal for another call must not leave the token usable later, nor a later
+    'executed' receipt contradicted by the refusal recorded first."""
+    mid = await _mandate()
+    token = await _token(mid)
+    registry = Recorder()
+    gate = _gate(registry)
+    tool = Tool()
+    wrong = await _call(gate, token, tool, arguments={"invoice": "INV-X"})
+    right = await _call(gate, token, tool)
+    assert wrong.reason == "action_mismatch"
+    assert not right.allowed and right.reason == "token_already_used"
+    assert tool.calls == []
+    assert registry.receipts == [("refused", "action_mismatch")]
+
+
+async def test_the_tool_runs_with_the_hashed_arguments_only(temp_db: Path) -> None:
+    mid = await _mandate()
+    arguments = {"invoice": "INV-3", "amount": "80.00"}
+    token = await _token(mid, metadata=arguments)
+    tool = Tool()
+    result = await _call(_gate(), token, tool, arguments=arguments)
+    assert result.allowed
+    assert tool.calls == [arguments]
+
+
+async def test_arguments_must_be_strings(temp_db: Path) -> None:
+    mid = await _mandate()
+    tool = Tool()
+    result = await _call(_gate(), await _token(mid), tool, arguments={"invoice": 1})
+    assert not result.allowed and result.reason == "arguments_not_strings"
+    assert tool.calls == []
+
+
+async def test_a_suspended_mandate_is_seen_before_an_irreversible_action(
+    temp_db: Path,
+) -> None:
+    from cryptography.hazmat.primitives import serialization
+
+    from amr.crypto.principal import b64url_encode
+    from amr.tools.suspend_mandate import prepare_suspension_signature, suspend_mandate
+
+    officer = ed25519.Ed25519PrivateKey.generate()
+    officer_pub = b64url_encode(officer.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw))
+    mid = await _mandate(suspension_keys=[officer_pub])
+    token = await _token(mid)
+    prepared = json.loads(await prepare_suspension_signature(mid, "suspend", "check", officer_pub))
+    signature = b64url_encode(officer.sign(prepared["payload"].encode("utf-8")))
+    suspended = json.loads(
+        await suspend_mandate(mid, "check", officer_pub, signature, prepared["signed_at"])
+    )
+    assert suspended["status"] == "suspended", suspended
+    registry = Recorder()
+    tool = Tool()
+    result = await _call(_gate(registry), token, tool)
+    assert not result.allowed and result.reason == "mandate_status_suspended"
+    assert registry.receipts == [("refused", "mandate_status_suspended")]
+    assert tool.calls == []
