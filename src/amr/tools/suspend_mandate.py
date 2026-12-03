@@ -188,12 +188,14 @@ def suspension_signature_valid(
         return False
 
 
-def _check_freshness(signed_at: str, now: datetime) -> None:
+def _check_freshness(
+    signed_at: str, now: datetime, code: str = "principal_signature_stale"
+) -> None:
     signed_moment = parse_signed_at(signed_at)
     max_age = timedelta(seconds=settings.principal_signature_max_age_seconds)
     if abs(now - signed_moment) > max_age:
         raise PrincipalSignatureError(
-            "principal_signature_stale",
+            code,
             f"signed_at must be within {settings.principal_signature_max_age_seconds} "
             "seconds of the registry clock",
         )
@@ -396,7 +398,8 @@ async def suspend_mandate(
     prepare_suspension_signature (action "suspend"), sign them with that key, and pass
     public_key, signature and signed_at. A mandate that designates no key cannot be
     suspended (the principal can still revoke it). The key holder cannot lift the
-    suspension: only the principal can (resume_mandate).
+    suspension alone: the principal can (resume_mandate), or two different designated
+    keys together when the mandate allows it (suspension_resume_by_two_keys).
 
     Effect, from the moment this returns, until resume_mandate: no new token or
     attestation for the mandate or any sub-mandate below it, check_action_token
@@ -559,7 +562,8 @@ async def resume_mandate(
         mandate_already_revoked, mandate_not_suspended, invalid_input,
         suspension_resume_by_two_keys_not_allowed, suspension_key_not_designated,
         suspension_keys_not_distinct, suspension_signature_invalid,
-        suspension_signature_replayed or a principal signature code.
+        suspension_signature_stale, suspension_signature_replayed or a principal
+        signature code.
     """
     db = None
     try:
@@ -609,10 +613,16 @@ async def resume_mandate(
         if not await is_suspended(db, canonical_id):
             await db.rollback()
             return _error("mandate_not_suspended", "this mandate is not suspended")
-        if cosignature is not None and await _signature_used(
-            db, (signature["signature"], cosignature["signature"])
-        ):
+        # A signature already recorded, as a first or as a second one, is refused on
+        # both paths: when the principal's key is also a designated suspension key, a
+        # holder's resume bytes and the principal's are the same bytes.
+        second = cosignature["signature"] if cosignature is not None else signature["signature"]
+        if await _signature_used(db, (signature["signature"], second)):
             await db.rollback()
+            if cosignature is None:
+                return _error(
+                    "principal_signature_replayed", "this signature was already used"
+                )
             return _error("suspension_signature_replayed", "this signature was already used")
         record = await _record(db, mandate, "resume", req.reason, now, signature, cosignature)
         await db.commit()
@@ -736,7 +746,7 @@ def _check_holders(
     for holder in holders:
         public_key_raw = parse_public_key(holder.public_key)
         signature_raw = parse_signature(holder.signature)
-        _check_freshness(holder.signed_at, now)
+        _check_freshness(holder.signed_at, now, "suspension_signature_stale")
         normalized_key = b64url_encode(public_key_raw)
         if normalized_key not in keys:
             raise PrincipalSignatureError(

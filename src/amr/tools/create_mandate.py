@@ -381,9 +381,9 @@ async def create_mandate(
         suspension_keys: Optional Ed25519 public keys (base64url, at most 5) of the
                          people the principal designates to suspend this mandate at
                          once with suspend_mandate (a security officer, an on-call
-                         person). Each key can only suspend; only the principal lifts
-                         a suspension (resume_mandate, signed with its registered
-                         key). Needs allowed_actions. Not
+                         person). Each key alone can only suspend; the principal
+                         lifts a suspension (resume_mandate, signed with its
+                         registered key). Needs allowed_actions. Not
                          inherited by sub-mandates (suspending this mandate cuts them).
         suspension_resume_by_two_keys: Optional. True also lets two different
                          designated suspension keys, signing together, lift a

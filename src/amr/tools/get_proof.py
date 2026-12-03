@@ -128,6 +128,9 @@ async def _suspension_status(
         keys = ()
         two_keys_allowed = False
     valid = events.get("suspended", 0) == sum(r["action"] == "suspend" for r in rows)
+    # A signature recorded twice (first or second one) is a replay the registry refuses.
+    recorded = [s for r in rows for s in (r["signature"], r["co_signature"]) if s is not None]
+    valid = valid and len(recorded) == len(set(recorded))
     valid = valid and events.get("resumed", 0) == sum(r["action"] == "resume" for r in rows)
     for index, row in enumerate(rows):
         expected_action = "suspend" if index % 2 == 0 else "resume"

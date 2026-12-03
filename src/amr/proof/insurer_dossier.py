@@ -251,9 +251,16 @@ def render_html(dossier: dict[str, Any], digest: str, key_id: str) -> str:
             "Suspension records (suspend_mandate)",
             _check(integrity.get("suspensions_valid"), "never suspended"),
         ),
-        (
-            "Suspensions lifted by two designated keys together",
-            _e(integrity.get("resumptions_by_two_suspension_keys", 0)),
+        *(
+            [
+                (
+                    "Suspensions lifted by two designated keys together",
+                    _e(integrity["resumptions_by_two_suspension_keys"]),
+                )
+            ]
+            # Shown only when it happened, so other dossiers render as before.
+            if integrity.get("resumptions_by_two_suspension_keys")
+            else []
         ),
     ]
     sub_rows = [

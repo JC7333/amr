@@ -55,8 +55,9 @@ without it keep their exact canonical form.
 
 Suspension keys (``suspension_keys``) are the Ed25519 public keys the principal
 designates, when it grants the mandate, to pause it at once (suspend_mandate): a
-security officer, an on-call person. Each key can only suspend; lifting a suspension
-is the principal's (resume_mandate). They are the mandate's own and are not inherited
+security officer, an on-call person. Each key alone can only suspend; lifting
+a suspension is the principal's (resume_mandate), unless the option below is
+set. They are the mandate's own and are not inherited
 by a sub-mandate: suspending a mandate already cuts every sub-mandate below it.
 Perimeters without them keep their exact canonical form. With
 ``suspension_resume_by_two_keys`` (at least two keys), the principal also allows two

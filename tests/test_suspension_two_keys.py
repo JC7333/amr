@@ -101,6 +101,14 @@ async def _resume_two(mandate_id: str, first=OFFICER, second=ONCALL,
 async def test_without_the_option_the_perimeter_and_hash_are_unchanged() -> None:
     plain = Perimeter(allowed_actions=("invoice.*",), suspension_keys=(_pub(OFFICER),))
     assert "suspension_resume_by_two_keys" not in plain.canonical()
+    # The exact canonical form a perimeter with keys had before the option existed.
+    before = json.dumps(
+        {"allowed_actions": ["invoice.*"], "amount_actions": [], "currency": "EUR",
+         "delegation_allowed": False, "forbidden_actions": [], "max_amount": None,
+         "suspension_keys": [_pub(OFFICER)]},
+        sort_keys=True, separators=(",", ":"),
+    )
+    assert plain.to_json() == before
     created = await _create()
     assert "suspension_resume_by_two_keys" not in created["perimeter"]
 
@@ -268,6 +276,66 @@ async def test_a_signature_is_used_once() -> None:
     assert (await _token(mid))["reason"] == "mandate_status_suspended"
 
 
+async def test_a_cosignature_cannot_be_replayed_as_the_principal_signature() -> None:
+    """When the principal's own key is also a suspension key, its resume bytes and a
+    holder's are the same bytes: a signature recorded as the second one of a lift by
+    two keys must not serve again as the principal's signature."""
+    root = await _two_key_mandate(suspension_keys=[_pub(OFFICER), _pub(PRINCIPAL_KEY)])
+    mid = root["mandate_id"]
+    await _register(PRINCIPAL_KEY)
+    await _suspend(mid, reason="first")
+    holders = [await _holder(mid, OFFICER), await _holder(mid, PRINCIPAL_KEY)]
+    first = json.loads(await resume_mandate(mid, REASON, holder_signatures=holders))
+    assert first["status"] == "resumed", first
+    await _suspend(mid, reason="second")
+    replayed = json.loads(
+        await resume_mandate(mid, REASON, holders[1]["signature"], holders[1]["signed_at"])
+    )
+    assert replayed["code"] == "principal_signature_replayed", replayed
+    assert (await _token(mid))["reason"] == "mandate_status_suspended"
+
+
+async def test_a_principal_signature_cannot_be_replayed_as_a_cosignature() -> None:
+    root = await _two_key_mandate(suspension_keys=[_pub(OFFICER), _pub(PRINCIPAL_KEY)])
+    mid = root["mandate_id"]
+    await _register(PRINCIPAL_KEY)
+    await _suspend(mid, reason="first")
+    own = await _holder(mid, PRINCIPAL_KEY)
+    resumed = json.loads(await resume_mandate(mid, REASON, own["signature"], own["signed_at"]))
+    assert resumed["status"] == "resumed", resumed
+    await _suspend(mid, reason="second")
+    replayed = json.loads(
+        await resume_mandate(mid, REASON, holder_signatures=[await _holder(mid, OFFICER), own])
+    )
+    assert replayed["code"] == "suspension_signature_replayed", replayed
+
+
+async def test_a_signature_recorded_twice_shows_in_the_proof(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Even if a replay got in (an older registry, a database written by hand), the
+    proof sees the same signature recorded twice."""
+    from amr.tools import suspend_mandate as module
+
+    async def never_used(db, signatures):  # the registry's own check, switched off
+        return False
+
+    monkeypatch.setattr(module, "_signature_used", never_used)
+    root = await _two_key_mandate(suspension_keys=[_pub(OFFICER), _pub(PRINCIPAL_KEY)])
+    mid = root["mandate_id"]
+    await _register(PRINCIPAL_KEY)
+    await _suspend(mid, reason="first")
+    holders = [await _holder(mid, OFFICER), await _holder(mid, PRINCIPAL_KEY)]
+    assert json.loads(await resume_mandate(mid, REASON, holder_signatures=holders))["status"]
+    assert (await _proof(mid))["chain_integrity"]["suspensions_valid"] is True
+    await _suspend(mid, reason="second")
+    replayed = json.loads(
+        await resume_mandate(mid, REASON, holders[1]["signature"], holders[1]["signed_at"])
+    )
+    assert replayed["status"] == "resumed", replayed
+    assert (await _proof(mid))["chain_integrity"]["suspensions_valid"] is False
+
+
 async def test_a_stale_signature_is_refused() -> None:
     root = await _two_key_mandate()
     mid = root["mandate_id"]
@@ -276,7 +344,7 @@ async def test_a_stale_signature_is_refused() -> None:
     result = json.loads(
         await resume_mandate(mid, REASON, holder_signatures=[await _holder(mid, OFFICER), old])
     )
-    assert result["code"] == "principal_signature_stale", result
+    assert result["code"] == "suspension_signature_stale", result
 
 
 async def test_without_the_option_two_keys_cannot_lift_it() -> None:
@@ -506,6 +574,14 @@ async def test_the_pdf_says_who_lifts_a_suspension() -> None:
     assert "error" not in two and "error" not in plain
     assert '"suspension_resume_by_two_keys":true' in two["payload"]
     assert "suspension_resume_by_two_keys" not in plain["payload"]
+    from amr.mandate_pdf import _summary
+
+    def lift_text(prepared: dict) -> str:
+        rows = dict(_summary(json.loads(prepared["payload"])))
+        return rows["May suspend this mandate"]
+
+    assert "two of these keys signing together" in lift_text(two)
+    assert lift_text(plain).endswith("only the principal lifts a suspension")
 
 
 @pytest.mark.parametrize("count", [0, 1, 3])

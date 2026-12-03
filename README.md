@@ -889,8 +889,8 @@ whatever the depth of the chain. See `docs/revocation-spec.md`.
 A pause, not an end. When it grants the mandate, the principal can list in
 `create_mandate` up to five Ed25519 public keys allowed to suspend it
 (`suspension_keys`, base64url): a security officer, an on-call person. Any one of them
-suspends the mandate alone, at once, with its signature; it cannot lift the suspension.
-Only the principal lifts it, with `resume_mandate`, always signed with the principal's
+suspends the mandate alone, at once, with its signature; it cannot lift the suspension
+alone. The principal lifts it, with `resume_mandate`, always signed with the principal's
 registered key (`register_principal_key`), whatever `AMR_REQUIRE_PRINCIPAL_SIGNATURE`
 says: a key holder runs the same `principal` profile, so the signature is what keeps it
 from lifting its own suspension. A principal without a registered key cannot resume
@@ -919,6 +919,10 @@ signed_at}, {...}])`. The same key twice, a key the mandate does not designate, 
 signature for another reason or action, or a signature already used is refused.
 `get_proof` shows `resumed_by: "two_suspension_keys"` and the second signature in
 `cosignature`; the insurer dossier counts `resumptions_by_two_suspension_keys`.
+Behaviour change: `prepare_suspension_signature(..., "resume", reason, public_key)`
+used to ignore `public_key`; it now builds that holder's bytes (or refuses with
+`suspension_resume_by_two_keys_not_allowed` or `suspension_key_not_designated`). Leave
+`public_key` empty for the principal's bytes, as before.
 
 **Effect, while suspended:** `issue_action_token`, `issue_mandate_attestation` and
 `check_action_token` refuse the mandate (`mandate_status_suspended`) and every
@@ -935,6 +939,7 @@ A revoked mandate cannot be suspended or resumed: revocation stays final.
 Errors: `suspension_not_designated`, `suspension_key_not_designated`,
 `suspension_signature_invalid`, `suspension_signature_replayed`,
 `suspension_resume_by_two_keys_not_allowed`, `suspension_keys_not_distinct`,
+`suspension_signature_stale`,
 `mandate_already_suspended`, `mandate_not_suspended`, `mandate_already_revoked`, and
 the principal signature codes of `revoke_mandate`. A suspension key must be a real
 Ed25519 key: the small-order points, whose signatures anyone can forge, are refused
