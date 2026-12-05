@@ -12,7 +12,8 @@ on standard input (Claude Code: a PreToolUse hook). The hook
        type in its perimeter, along the whole delegation chain);
     3. lets the call run (exit code 0) only if the registry issued the token; otherwise
        blocks it (exit code 2) and writes the reason on standard error, which the client
-       shows to the agent;
+       shows to the agent (Claude Code runs the call on any other exit code, and when the
+       hook times out: give the hook an explicit "timeout");
     4. writes every decision, allowed or refused and why, as one JSON line in its log;
     5. refuses when anything goes wrong: unreadable policy or input, registry error
        (fail closed).
@@ -122,14 +123,16 @@ def write_log(path: str | None, entry: dict) -> None:
         log.write(json.dumps(entry, sort_keys=True, separators=(",", ":")) + "\n")
 
 
-def run_hook(policy_path: str, stdin_text: str) -> tuple[int, str]:
+def run_hook(policy_path: str, stdin_data: bytes | str) -> tuple[int, str]:
     """The hook itself: (exit code, message for standard error)."""
     log_path = None
     tool = None
     try:
         policy = parse_policy(json.loads(Path(policy_path).read_text(encoding="utf-8")))
         log_path = policy.get("log_path")
-        event = json.loads(stdin_text)
+        if isinstance(stdin_data, bytes):
+            stdin_data = stdin_data.decode("utf-8")  # the hook input is UTF-8 JSON
+        event = json.loads(stdin_data)
         tool = event.get("tool_name") if isinstance(event, dict) else None
         allowed, reason, jti = asyncio.run(decide(policy, event))
     except HookPolicyError as exc:
@@ -237,7 +240,10 @@ def main() -> None:
     if len(sys.argv) != 2:
         print("usage: pre_tool_hook.py hook-policy.json | --demo", file=sys.stderr)
         sys.exit(BLOCK)
-    code, message = run_hook(sys.argv[1], sys.stdin.read())
+    try:
+        code, message = run_hook(sys.argv[1], sys.stdin.buffer.read())
+    except BaseException as exc:  # noqa: BLE001 - whatever happens, the call is blocked
+        code, message = BLOCK, f"Refused by the AMR mandate registry: hook_error: {exc!r}"
     if message:
         print(message, file=sys.stderr)
     sys.exit(code)

@@ -38,11 +38,14 @@ The policy is a JSON file:
 The registry is always started with AMR_TOOL_PROFILE=receiver, whatever the policy
 says. The agent asks for its token (issue_action_token) with the tool's arguments as
 action_metadata_json, the same action text as amr_action, the policy's action type and
-audience. Every argument of a gated tool must be declared as a string: a tool whose
-schema declares another type stops the gateway at start.
+audience. Every argument of a gated tool must be declared as a string, and its schema
+must accept no other argument (no additionalProperties, no patternProperties): any other
+schema stops the gateway at start. A call that carries an argument the schema does not
+declare is refused (argument_not_declared). Two gated tools may not share an action
+type: the token's hash does not name the tool, so the action type does.
 
 The demonstration starts the gateway as a separate process, in front of a made-up
-invoice server, and plays seven calls through it as the agent would. Nothing leaves the
+invoice server, and plays six calls through it as the agent would. Nothing leaves the
 machine. Exit code 0 only if every step behaved as written.
 """
 
@@ -60,6 +63,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import jwt
 import mcp.types as types
 from cryptography.hazmat.primitives.serialization import load_pem_public_key
 from mcp import ClientSession, StdioServerParameters
@@ -142,7 +146,13 @@ def parse_policy(data: Any) -> GatewayPolicy:
         irreversible = entry.get("irreversible", True)
         if not isinstance(irreversible, bool):
             raise GatewayConfigError(f"tool {name}: 'irreversible' must be true or false")
-        gated[name] = GatedTool(_text(entry, "action_type", f"tool {name}"), irreversible)
+        action_type = _text(entry, "action_type", f"tool {name}")
+        if any(other.action_type == action_type for other in gated.values()):
+            raise GatewayConfigError(
+                f"tool {name}: action_type {action_type} already gates another tool "
+                "(a token would run either)"
+            )
+        gated[name] = GatedTool(action_type, irreversible)
     log_path = data.get("log_path")
     if log_path is not None and not isinstance(log_path, str):
         raise GatewayConfigError("'log_path' must be a string")
@@ -179,6 +189,10 @@ def gated_tool_definitions(upstream_tools: list[dict], policy: GatewayPolicy) ->
             raise GatewayConfigError(f"tool {name}: listed in the policy, absent upstream")
         tool = json.loads(json.dumps(by_name[name]))  # a deep copy, never the original
         schema = tool.get("inputSchema") or {"type": "object"}
+        if schema.get("additionalProperties", False) is not False or "patternProperties" in schema:
+            raise GatewayConfigError(
+                f"tool {name}: its schema accepts arguments it does not declare"
+            )
         properties = dict(schema.get("properties") or {})
         for arg, spec in properties.items():
             if arg in RESERVED_ARGS:
@@ -196,7 +210,12 @@ def gated_tool_definitions(upstream_tools: list[dict], policy: GatewayPolicy) ->
             "description": "The action text given to issue_action_token for this token.",
         }
         required = [r for r in schema.get("required") or [] if r not in RESERVED_ARGS]
-        schema = {**schema, "properties": properties, "required": [*required, *RESERVED_ARGS]}
+        schema = {
+            **schema,
+            "properties": properties,
+            "required": [*required, *RESERVED_ARGS],
+            "additionalProperties": False,
+        }
         tool["inputSchema"] = schema
         tool["description"] = (
             (tool.get("description") or "").rstrip()
@@ -306,7 +325,9 @@ class Gateway:
     def list_tools(self) -> list[dict]:
         return list(self.tools.values())
 
-    def _record(self, tool: str, allowed: bool, reason: str, arguments: dict, jti=None) -> None:
+    def _record(
+        self, tool: str, allowed: bool, reason: str, arguments: dict, jti=None, receipt=None
+    ) -> None:
         canonical = json.dumps(arguments, sort_keys=True, separators=(",", ":"), default=str)
         self.log.write({
             "at": datetime.now(UTC).isoformat(),
@@ -314,6 +335,7 @@ class Gateway:
             "allowed": allowed,
             "reason": reason,
             "jti": jti,
+            "receipt": receipt,
             "arguments_sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
         })
 
@@ -329,9 +351,17 @@ class Gateway:
         if token is not None and (not isinstance(action, str) or not action):
             self._record(name, False, "action_missing", arguments)
             return refusal("action_missing", name)
+        declared = self.tools[name]["inputSchema"]["properties"]
+        undeclared = [arg for arg in arguments if arg not in declared]
+        if undeclared:
+            self._record(name, False, "argument_not_declared", arguments)
+            return refusal("argument_not_declared", name)
         gated = self.policy.tools[name]
+        forwarded_jti: list[str | None] = []
 
         async def forward(**forwarded: str) -> dict:
+            # Reached only once the gate has accepted the token: note its id for the log.
+            forwarded_jti.append(jwt.decode(token, options={"verify_signature": False})["jti"])
             result = await self.upstream.call_tool(name, forwarded)
             dumped = result.model_dump(by_alias=True, exclude_none=True)
             if dumped.get("isError"):
@@ -348,13 +378,18 @@ class Gateway:
                 irreversible=gated.irreversible,
             )
         except UpstreamToolError as exc:
-            self._record(name, False, "upstream_error", arguments)
+            # The gate let the call through; the server answered with an error. No receipt.
+            self._record(name, True, "upstream_error", arguments, forwarded_jti[0], "none")
             return exc.result
-        except Exception:  # noqa: BLE001 - the upstream server failed; nothing to forward
-            self._record(name, False, "upstream_failed", arguments)
+        except Exception:  # noqa: BLE001 - the call may or may not have reached the server
+            jti = forwarded_jti[0] if forwarded_jti else None
+            self._record(name, bool(forwarded_jti), "upstream_failed", arguments, jti, "none")
             return refusal("upstream_failed", name)
         jti = outcome.claims.get("jti") if outcome.claims else None
-        self._record(name, outcome.allowed, outcome.reason, arguments, jti)
+        receipt = None
+        if outcome.receipt is not None:
+            receipt = "failed" if "error" in outcome.receipt else "recorded"
+        self._record(name, outcome.allowed, outcome.reason, arguments, jti, receipt)
         if not outcome.allowed:
             return refusal(outcome.reason, name)
         return outcome.result

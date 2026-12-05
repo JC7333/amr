@@ -222,11 +222,14 @@ def test_the_demonstration_runs_and_checks_every_step(example, steps, last) -> N
 
 
 @pytest.mark.parametrize("doc", [DOC_EN, DOC_FR])
-def test_the_documentation_names_both_examples_and_every_refusal(doc: Path) -> None:
+def test_the_documentation_names_both_examples_and_their_own_refusals(doc: Path) -> None:
     text = doc.read_text(encoding="utf-8")
     for needle in (
         "examples/mcp_gateway.py", "examples/pre_tool_hook.py", "--demo",
         "tool_not_gated", "token_missing", "action_missing", "token_already_used",
+        "argument_not_declared", "upstream_error", "upstream_failed", "bad_signature",
+        "wrong_audience", "token_expired", "additionalProperties", "patternProperties",
+        '"timeout"',
         "action_mismatch", "action_type_mismatch", "tool_not_in_policy",
         "action_out_of_scope", "mandate_status_revoked", "AMR_TOOL_PROFILE=receiver",
         "amr_token", "amr_action", "PreToolUse", '"unlisted": "deny"',
@@ -265,6 +268,8 @@ def test_a_complete_policy_is_read_and_irreversible_is_the_default(tmp_path: Pat
     {"tools": {"pay_invoice": {"irreversible": True}}},
     {"tools": {"pay_invoice": "invoice.pay"}},
     {"log_path": 3},
+    {"tools": {"pay_invoice": {"action_type": "invoice.pay"},
+               "refund_invoice": {"action_type": "invoice.pay"}}},
 ])
 def test_an_incomplete_policy_stops_the_gateway(tmp_path: Path, change: dict) -> None:
     with pytest.raises(gw.GatewayConfigError):
@@ -290,6 +295,7 @@ def test_only_listed_tools_are_published_each_requiring_token_and_action(tmp_pat
     assert schema["properties"]["amr_token"]["type"] == "string"
     assert schema["properties"]["amr_action"]["type"] == "string"
     assert "invoice.pay" in tools["pay_invoice"]["description"]
+    assert schema["additionalProperties"] is False
     assert json.dumps(UPSTREAM_TOOLS, sort_keys=True) == original  # upstream left untouched
 
 
@@ -301,6 +307,12 @@ def test_only_listed_tools_are_published_each_requiring_token_and_action(tmp_pat
         "amount": {"type": "number"}}}}, _string_tool("read_invoice")],
     [{"name": "pay_invoice", "inputSchema": {"type": "object", "properties": {
         "amount": {}}}}, _string_tool("read_invoice")],
+    [{"name": "pay_invoice", "inputSchema": {"type": "object", "properties": {},
+        "additionalProperties": {"type": "integer"}}}, _string_tool("read_invoice")],
+    [{"name": "pay_invoice", "inputSchema": {"type": "object", "properties": {},
+        "additionalProperties": True}}, _string_tool("read_invoice")],
+    [{"name": "pay_invoice", "inputSchema": {"type": "object", "properties": {},
+        "patternProperties": {"^x": {"type": "string"}}}}, _string_tool("read_invoice")],
 ])
 def test_a_tool_that_cannot_be_gated_safely_stops_the_gateway(tmp_path, upstream) -> None:
     policy = gw.parse_policy(_policy_data(tmp_path))
@@ -325,6 +337,49 @@ async def test_a_valid_call_is_forwarded_without_the_amr_arguments(tmp_path: Pat
     assert registry.checks == [token]  # irreversible: the registry was asked again
     entry = _log(tmp_path)[-1]
     assert entry["allowed"] is True and entry["reason"] == "ok" and entry["jti"]
+    assert entry["receipt"] == "recorded"
+
+
+async def test_an_argument_the_tool_does_not_declare_is_refused(tmp_path: Path) -> None:
+    mandate_id = await _mandate()
+    upstream = FakeUpstream()
+    gateway, registry = _gateway(tmp_path, upstream)
+    args = {"invoice": "INV-1", "amount": "1", "amount_override": "99999"}
+    token = await _token(mandate_id, "pay INV-1", "invoice.pay", args)
+    result = await gateway.call("pay_invoice", {**args, "amr_token": token,
+                                                "amr_action": "pay INV-1"})
+    assert _reason(result) == "argument_not_declared"
+    assert upstream.calls == [] and registry.receipts == []
+
+
+async def test_a_value_that_is_not_a_string_is_refused(tmp_path: Path) -> None:
+    mandate_id = await _mandate()
+    upstream = FakeUpstream()
+    gateway, _ = _gateway(tmp_path, upstream)
+    token = await _token(mandate_id, "pay INV-1", "invoice.pay",
+                         {"invoice": "INV-1", "amount": "1"})
+    result = await gateway.call("pay_invoice", {"invoice": "INV-1", "amount": 1,
+                                                "amr_token": token, "amr_action": "pay INV-1"})
+    assert _reason(result) == "arguments_not_strings" and upstream.calls == []
+
+
+class ReceiptDown(Recorder):
+    async def receipt(self, token, audience, outcome, refusal_reason=None) -> dict:
+        self.receipts.append((outcome, refusal_reason))
+        return {"error": "registry_unreachable"}
+
+
+async def test_a_receipt_the_registry_does_not_take_is_written_in_the_log(tmp_path) -> None:
+    mandate_id = await _mandate()
+    upstream = FakeUpstream()
+    gateway, _ = _gateway(tmp_path, upstream, ReceiptDown())
+    args = {"invoice": "INV-2"}
+    token = await _token(mandate_id, "read INV-2", "invoice.read", args)
+    result = await gateway.call("read_invoice", {**args, "amr_token": token,
+                                                 "amr_action": "read INV-2"})
+    assert result["isError"] is False and len(upstream.calls) == 1
+    entry = _log(tmp_path)[-1]
+    assert entry["allowed"] is True and entry["receipt"] == "failed"
 
 
 async def test_a_tool_not_listed_is_refused_and_never_reached(tmp_path: Path) -> None:
@@ -427,7 +482,9 @@ async def test_an_upstream_error_is_passed_on_without_an_executed_receipt(tmp_pa
     assert result["isError"] is True
     assert result["content"][0]["text"] == "refused by the ERP"
     assert registry.receipts == []
-    assert _log(tmp_path)[-1]["reason"] == "upstream_error"
+    entry = _log(tmp_path)[-1]
+    assert entry["reason"] == "upstream_error" and entry["allowed"] is True
+    assert entry["jti"] and entry["receipt"] == "none"
 
 
 async def test_an_upstream_that_fails_gives_a_refusal(tmp_path: Path) -> None:
@@ -438,6 +495,8 @@ async def test_an_upstream_that_fails_gives_a_refusal(tmp_path: Path) -> None:
     result = await gateway.call("pay_invoice", {**args, "amr_token": token,
                                                 "amr_action": "pay INV-1"})
     assert _reason(result) == "upstream_failed" and registry.receipts == []
+    entry = _log(tmp_path)[-1]
+    assert entry["allowed"] is True and entry["jti"] and entry["receipt"] == "none"
 
 
 async def test_the_log_keeps_neither_the_token_nor_the_arguments(tmp_path: Path) -> None:
@@ -676,3 +735,31 @@ def test_run_hook_blocks_when_the_log_cannot_be_written(tmp_path: Path) -> None:
     policy = _write_policy(tmp_path, _hook_policy(mandate_id, log_path=str(log)))
     code, message = hook.run_hook(policy, json.dumps(_event("Bash")))
     assert code == hook.BLOCK and message.endswith("log_unwritable")
+
+
+def _hook_process(policy: str, data: bytes, **env: str) -> subprocess.CompletedProcess:
+    import os
+
+    return subprocess.run(  # noqa: S603 - this repository's own example
+        [sys.executable, str(HOOK), policy], input=data, capture_output=True, timeout=120,
+        env={**os.environ, "AMR_DB_PATH": str(settings.db_path),
+             "AMR_SIGNING_KEY_PATH": str(settings.signing_key_path),
+             "AMR_PUBLIC_KEY_PATH": str(settings.public_key_path), **env},
+        check=False,
+    )
+
+
+def test_the_hook_reads_utf8_input_whatever_the_console_encoding(tmp_path: Path) -> None:
+    mandate_id = asyncio.run(_mandate())
+    policy = _write_policy(tmp_path, _hook_policy(mandate_id))
+    event = json.dumps({"tool_name": "Bash", "tool_input": {"command": "echo Ł"}},
+                       ensure_ascii=False).encode("utf-8")
+    run = _hook_process(policy, event, PYTHONIOENCODING="cp1252")
+    assert run.returncode == hook.ALLOW, run.stderr
+
+
+@pytest.mark.parametrize("data", [b"\xff\xfe{", b"", b"[1, 2]"])
+def test_the_hook_process_blocks_input_it_cannot_read(tmp_path: Path, data: bytes) -> None:
+    policy = _write_policy(tmp_path, _hook_policy("m", unlisted="allow"))
+    run = _hook_process(policy, data)
+    assert run.returncode == hook.BLOCK, run.stderr

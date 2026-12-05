@@ -39,12 +39,16 @@ Started with a JSON policy (`uv run python examples/mcp_gateway.py policy.json`)
    `wrong_audience`, `token_expired`, `token_already_used`, `action_type_mismatch`,
    `action_mismatch`, and the registry's own reasons before an irreversible action,
    such as `mandate_status_revoked`). A token given without its `amr_action` is refused
-   (`action_missing`);
+   (`action_missing`), and so is a call with an argument the tool does not declare
+   (`argument_not_declared`);
 4. forwards the call to your server only when the gate lets it through, and leaves the
    receipt in the registry: `executed`, or `refused` with the reason;
 5. writes every decision as one JSON line in its log (`log_path`, or standard error):
-   time, tool, allowed or not, reason, token id, and the SHA-256 of the arguments,
-   never the token nor the arguments themselves. This log also keeps the refusals the
+   time, tool, allowed or not, reason, token id, whether the registry took the receipt
+   (`receipt`: `recorded`, `failed` or `none`), and the SHA-256 of the arguments, never
+   the token nor the arguments themselves. A call the gate let through but the server
+   answered with an error (`upstream_error`), or that failed on the way
+   (`upstream_failed`), is written as allowed, with its token id. This log also keeps the refusals the
    registry cannot take a receipt for (no token, a token it did not sign, a token
    already used).
 
@@ -74,8 +78,11 @@ moment of acting. The agent asks for its token with `issue_action_token`: the po
 The gateway does not start (and says why) when the policy is incomplete, when a listed
 tool is absent from your server, when one of its arguments is already called
 `amr_token` or `amr_action`, when it declares an argument that is not a string (the
-gate hashes arguments as strings), or when the registry does not offer
-`check_action_token` and `record_action_receipt`.
+gate hashes arguments as strings), when its schema accepts arguments it does not
+declare (`additionalProperties` other than false, `patternProperties`), when two tools
+share an action type (the token's hash names the action type, not the tool, so one
+token would run either), or when the registry does not offer `check_action_token` and
+`record_action_receipt`.
 
 ## The pre-tool hook (deployer side, coding agents)
 
@@ -103,7 +110,8 @@ In Claude Code, in `.claude/settings.json`:
 
 ```json
 {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command",
-  "command": "uv run --directory /path/to/amr python examples/pre_tool_hook.py /path/to/hook-policy.json"}]}]}}
+  "command": "uv run --directory /path/to/amr python examples/pre_tool_hook.py /path/to/hook-policy.json",
+  "timeout": 30}]}]}}
 ```
 
 The registry is the one named by `AMR_DB_PATH` and `AMR_SIGNING_KEY_PATH` in the
@@ -118,8 +126,13 @@ hook's environment. Each call gets its own token (the action text carries the ca
 - The store of used tokens is in memory: a token used before a restart of the gateway
   can be used again after it, until its `exp`. With several gateways, use a shared
   store where `jti` is unique (see the receiver gate).
-- If your tool answers with an error, the gateway passes it on and leaves no receipt;
-  the token is used all the same.
+- If your tool answers with an error, or the call fails on the way, the gateway passes
+  the error on and leaves no receipt; the token is used all the same. If the registry
+  does not take an `executed` receipt, the call has run: the log says `"receipt":
+  "failed"`.
+- The hook blocks only through its exit code 2. Claude Code runs the call when the
+  hook cannot start (wrong command, missing Python) or exceeds its `timeout`: test the
+  command once by hand, and keep the `timeout`.
 - The hook checks the mandate on the agent's side; it does not replace the receiver's
   check. It holds only as long as the agent cannot change the hook settings or the
   policy: give `file.write` on those files to no agent.

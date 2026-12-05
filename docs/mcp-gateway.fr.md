@@ -40,12 +40,17 @@ elle :
    `wrong_audience`, `token_expired`, `token_already_used`, `action_type_mismatch`,
    `action_mismatch`, et les raisons du registre avant une action irréversible, comme
    `mandate_status_revoked`). Un jeton donné sans son `amr_action` est refusé
-   (`action_missing`) ;
+   (`action_missing`), de même qu'un appel portant un argument que l'outil ne déclare
+   pas (`argument_not_declared`) ;
 4. transmet l'appel à votre serveur seulement si le contrôle le laisse passer, et
    laisse le reçu au registre : `executed`, ou `refused` avec la raison ;
 5. écrit chaque décision sur une ligne JSON de son journal (`log_path`, ou la sortie
-   d'erreur) : heure, outil, accepté ou non, raison, identifiant du jeton, et le
-   SHA-256 des arguments, jamais le jeton ni les arguments eux-mêmes. Ce journal garde
+   d'erreur) : heure, outil, accepté ou non, raison, identifiant du jeton, si le
+   registre a pris le reçu (`receipt` : `recorded`, `failed` ou `none`), et le SHA-256
+   des arguments, jamais le jeton ni les arguments eux-mêmes. Un appel que le contrôle
+   a laissé passer mais auquel le serveur a répondu par une erreur (`upstream_error`),
+   ou qui a échoué en chemin (`upstream_failed`), est écrit comme accepté, avec
+   l'identifiant de son jeton. Ce journal garde
    aussi les refus dont le registre ne peut pas prendre de reçu (pas de jeton, un jeton
    qu'il n'a pas signé, un jeton déjà utilisé).
 
@@ -75,8 +80,11 @@ envoie ensuite en `amr_action`.
 La passerelle ne démarre pas (et dit pourquoi) quand la politique est incomplète, quand
 un outil listé manque sur votre serveur, quand l'un de ses arguments s'appelle déjà
 `amr_token` ou `amr_action`, quand il déclare un argument qui n'est pas une chaîne (le
-contrôle calcule l'empreinte sur des chaînes), ou quand le registre n'offre pas
-`check_action_token` et `record_action_receipt`.
+contrôle calcule l'empreinte sur des chaînes), quand son schéma accepte des arguments
+qu'il ne déclare pas (`additionalProperties` autre que false, `patternProperties`),
+quand deux outils partagent un type d'action (l'empreinte du jeton nomme le type
+d'action, pas l'outil : un même jeton ferait tourner l'un ou l'autre), ou quand le
+registre n'offre pas `check_action_token` et `record_action_receipt`.
 
 ## Le crochet avant l'appel d'outil (côté déployeur, agents de codage)
 
@@ -105,7 +113,8 @@ Dans Claude Code, dans `.claude/settings.json` :
 
 ```json
 {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command",
-  "command": "uv run --directory /chemin/vers/amr python examples/pre_tool_hook.py /chemin/vers/hook-policy.json"}]}]}}
+  "command": "uv run --directory /chemin/vers/amr python examples/pre_tool_hook.py /chemin/vers/hook-policy.json",
+  "timeout": 30}]}]}}
 ```
 
 Le registre est celui que désignent `AMR_DB_PATH` et `AMR_SIGNING_KEY_PATH` dans
@@ -122,8 +131,13 @@ donc s'exécuter deux fois.
   redémarrage de la passerelle peut servir de nouveau après, jusqu'à son `exp`. Avec
   plusieurs passerelles, utilisez un stockage partagé où `jti` est unique (voir le
   contrôle du receveur).
-- Si votre outil répond par une erreur, la passerelle la transmet et ne laisse pas de
-  reçu ; le jeton est tout de même utilisé.
+- Si votre outil répond par une erreur, ou si l'appel échoue en chemin, la passerelle
+  transmet l'erreur et ne laisse pas de reçu ; le jeton est tout de même utilisé. Si le
+  registre ne prend pas un reçu `executed`, l'appel a eu lieu : le journal porte
+  `"receipt": "failed"`.
+- Le crochet ne bloque que par son code de sortie 2. Claude Code exécute l'appel quand
+  le crochet ne peut pas démarrer (commande fausse, Python absent) ou dépasse son
+  `timeout` : essayez la commande une fois à la main, et gardez le `timeout`.
 - Le crochet vérifie le mandat du côté de l'agent ; il ne remplace pas le contrôle du
   receveur. Il ne tient que tant que l'agent ne peut pas modifier les réglages du
   crochet ni sa politique : ne donnez `file.write` sur ces fichiers à aucun agent.
