@@ -73,3 +73,6 @@ La clinique, l'agent et les factures sont inventés ; rien ne sort de la machine
   `docs/action-receipt-spec.md`).
 - `examples/scribe_consultation.py` montre les mêmes contrôles par MCP, avec trois
   serveurs.
+- Sans écrire de code : [`docs/mcp-gateway.fr.md`](mcp-gateway.fr.md) pose ce contrôle
+  devant un serveur MCP sous forme de passerelle, et donne un crochet avant l'appel
+  d'outil pour les agents de codage.
