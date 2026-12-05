@@ -69,3 +69,5 @@ The clinic, the agent and the invoices are made up; nothing leaves the machine.
 - A receipt is what the receiver declares; it is not signed (see
   `docs/action-receipt-spec.md`).
 - `examples/scribe_consultation.py` shows the same checks over MCP, with three servers.
+- Without writing code: [`docs/mcp-gateway.md`](mcp-gateway.md) puts this gate in front
+  of an MCP server as a gateway, and gives a pre-tool hook for coding agents.
