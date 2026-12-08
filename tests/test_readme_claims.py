@@ -84,3 +84,55 @@ def test_readme_does_not_sell_the_open_source_enforcement() -> None:
     # issue_action_token and check_action_token ship in the free Apache-2.0 package
     # (sentence removed at the owner's request, 2026-11-08).
     assert "enforcement layer is the commercial product" not in README.lower()
+
+
+# Regulatory tables of the README and CLAUDE.md: the journal and the Proof Pack complement the
+# logs a high-risk system generates (Art. 26(6)), they are not those logs; mandatia is not a
+# qualified trust service; what the agent did is its declaration (same wording as the Proof Pack).
+OVERCLAIMS = [
+    "designed for compliance",
+    "support this requirement",
+    "supports this requirement",
+    "maps to the eidas",
+    "minimum 6 months",
+    "electronic mandates for ai agents",
+    "mandate behind each agent and its actions",
+    "until when, and what it did",
+]
+
+
+@pytest.mark.parametrize("name", sorted(DOCS))
+def test_no_regulatory_overclaim(name: str) -> None:
+    text = DOCS[name].lower()
+    for claim in OVERCLAIMS:
+        assert claim not in text, claim
+
+
+@pytest.mark.parametrize("name", ["README.md", "CLAUDE.md"])
+def test_regulatory_table_says_the_pack_complements_the_logs(name: str) -> None:
+    if name not in DOCS:
+        pytest.skip("CLAUDE.md is not shipped with this copy")
+    lines = DOCS[name].splitlines()
+    row = next(line for line in lines if line.startswith("| **EU AI Act Art.26(6)**"))
+    assert "at least six months" in row
+    assert "appropriate to its intended purpose" in row
+    assert "in particular on personal data protection" in row
+    assert "to the extent they are under their control" in row
+    assert "complement those logs; they do not replace them" in row
+
+
+@pytest.mark.parametrize("name", ["README.md", "CLAUDE.md"])
+def test_regulatory_table_says_eidas_is_in_mind_not_joined(name: str) -> None:
+    if name not in DOCS:
+        pytest.skip("CLAUDE.md is not shipped with this copy")
+    row = next(line for line in DOCS[name].splitlines() if line.startswith("| **eIDAS 2.0**"))
+    assert "designed with eIDAS 2.0 in mind" in row
+    assert "not a qualified trust service and not part of the eIDAS trust framework" in row
+
+
+def test_claude_md_says_amr_alone_does_not_make_a_system_compliant() -> None:
+    if "CLAUDE.md" not in DOCS:
+        pytest.skip("CLAUDE.md is not shipped with this copy")
+    head = DOCS["CLAUDE.md"].split("---", 1)[0]
+    assert "designed with EU AI Act Art.26 and eIDAS 2.0 in mind" in head
+    assert "does not by itself make a system compliant" in head
