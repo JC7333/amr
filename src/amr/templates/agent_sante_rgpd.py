@@ -11,7 +11,11 @@ In a facility, the use of an agent is often decided by a body (an AI or digital 
 committee) for predefined actions and designated staff. The mandate can record that
 decision (``organ_decision``: body, title, date, reference, authorized personnel); the
 predefined actions are the closed list of allowed actions below. A practice without such
-a body simply leaves it out.
+a body simply leaves it out. The authorization of a tool in a facility usually rests on
+several pieces, each with its own holder: the record of processing and the impact
+assessment (data protection officer), the security opinion (security officer), the
+validation of the governance body and the usage charter. The mandate can list them
+(``supporting_documents``), one line per piece.
 
 This template is a provisional sector baseline (``stewardship``): published by the mandatia
 registry until a body of the health sector takes it over, with no practitioner review
@@ -35,7 +39,7 @@ from amr.templates.base import LegalReference, MandateTemplate, Stewardship
 
 AGENT_SANTE_RGPD = MandateTemplate(
     template_id="agent-sante-rgpd",
-    version="1.3.2",
+    version="1.3.3",
     title="Healthcare practice assistant agent (GDPR health data)",
     sector="health",
     summary=(
@@ -169,6 +173,11 @@ AGENT_SANTE_RGPD = MandateTemplate(
         "persons or roles it designates. The registry records what the principal declares: it "
         "does "
         "not check that the decision exists or that the people named are who they say.",
+        "In a facility, list the pieces behind the authorization with supporting_documents, "
+        "one per piece: record of processing and impact assessment (data protection "
+        "officer), security opinion (security officer), validation of the governance body, "
+        "usage charter. The registry records them as the principal declares them: it does "
+        "not check that they exist or what they say.",
         "triage is forbidden as an action type. The registry does not see the order in "
         "which the "
         "agent handles requests: the system that receives the tokens must not let the agent "

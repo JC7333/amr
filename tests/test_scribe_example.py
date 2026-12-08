@@ -19,6 +19,7 @@ EXPECTED_STEPS = (
     "ok: the principal's key is registered",
     "ok: the signed mandate is registered",
     "ok: the committee decision is recorded with the mandate",
+    "ok: the four pieces behind the authorization are recorded, one line each",
     "ok: authorization granted: consultation.transcribe",
     "ok: authorization granted: note.draft",
     "ok: authorization refused: prescription.create (forbidden:prescription.*)",

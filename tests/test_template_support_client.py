@@ -125,7 +125,7 @@ def test_registry_lists_exactly_the_five_templates(support: MandateTemplate) -> 
 
 def test_other_templates_are_unchanged_by_the_new_one() -> None:
     pins = {
-        AGENT_SANTE_RGPD_ID: "e2b3f3162df4727b9c37ab9302d996109e0dac774096372eec2648749c702924",
+        AGENT_SANTE_RGPD_ID: "62752279d15f780a9f0352c4c08fb6609ff162ae1cfb62a9e4b182d3dc163182",
         AGENT_RH_RECRUTEMENT_ID: "8ee99636e1f4d1e5674d34c8f256a29f34888512fc9647f67b92367f566e1391",
         AGENT_CREDIT_ID: "7653350d195b008bd70cd4ab916f89375846ed5dd0d5e8f8f311d5d2cbd3c129",
         AGENT_ASSURANCE_SANTE_VIE_ID: (

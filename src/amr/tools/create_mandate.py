@@ -24,6 +24,10 @@ from amr.delegation import load_ancestors
 from amr.models.mandate import LegalBasis, MandateCreate
 from amr.models.organ_decision import OrganDecisionError, organ_decision_from_metadata
 from amr.models.perimeter import Perimeter, PerimeterError
+from amr.models.supporting_documents import (
+    SupportingDocumentsError,
+    supporting_documents_from_metadata,
+)
 
 
 def _error(code: str, message: str) -> str:
@@ -300,6 +304,14 @@ async def create_mandate(
     and is refused on a sub-mandate. It is validated, sealed into chain_hash, and shown
     by verify_mandate and get_proof.
 
+    The pieces behind the authorization (an impact assessment, a security opinion, a
+    governance validation, a usage charter) go in metadata under the reserved key
+    "supporting_documents": a list of 1 to 20 pieces, each with kind, holder, title,
+    dated (YYYY-MM-DD, not in the future) and an optional reference, as the compact JSON
+    of supporting_documents_to_metadata_value(). Refused on a sub-mandate. Validated,
+    sealed into chain_hash, and shown by verify_mandate and get_proof. The registry does
+    not check that a piece exists or what it says.
+
     Args:
         principal_id: Unique identifier of the principal granting the mandate.
                       Example: "user:audric" or "org:acme-corp"
@@ -324,7 +336,8 @@ async def create_mandate(
                            Example: "550e8400-e29b-41d4-a716-446655440000"
         metadata: Optional dict of string key-value pairs for custom annotations.
                   Example: {"client_ref": "CL-2026-001", "advisor_code": "ADV42"}
-                  The key "organ_decision" is reserved (see above).
+                  The keys "organ_decision" and "supporting_documents" are reserved
+                  (see above).
         allowed_actions: Action types the agent may request. Dotted lowercase identifiers,
                          "domain.*" prefix patterns, or "*".
                          Example: ["invoice.read", "invoice.pay"]
@@ -394,8 +407,9 @@ async def create_mandate(
     Returns:
         JSON string with keys: status, mandate_id, principal_id, agent_id,
         scope, perimeter, parent_mandate_id, principal_signature, expires_at,
-        organ_decision, chain_hash. principal_signature is {key_id, signed_at} or
-        null; organ_decision is the recorded decision or null.
+        organ_decision, supporting_documents, chain_hash. principal_signature is
+        {key_id, signed_at} or null; organ_decision is the recorded decision or null;
+        supporting_documents is the recorded list of pieces or null.
         On error: {"error": "...", "code": "..."} (code present for perimeter,
         delegation, organ decision and principal signature errors).
     """
@@ -460,6 +474,15 @@ async def create_mandate(
                     "an organ decision needs allowed_actions as a closed list, without patterns",
                 )
 
+        supporting_documents = supporting_documents_from_metadata(mandate_data.metadata)
+        if supporting_documents is not None and mandate_data.parent_mandate_id is not None:
+            # Like an organ decision, the pieces behind an authorization belong to the
+            # root principal: an agent cannot declare them for its own sub-agent.
+            return _error(
+                "supporting_documents_on_sub_mandate",
+                "supporting documents can only be recorded on a root mandate",
+            )
+
         # Signature inputs are checked for form before any database access.
         if principal_signature is not None:
             parse_signature(principal_signature)
@@ -469,6 +492,12 @@ async def create_mandate(
         now = datetime.now(UTC)
         if organ_decision is not None and organ_decision.decided_on_date > now.date():
             return _error("organ_decision_invalid", "organ_decision.decided_on is in the future")
+        if supporting_documents is not None and any(
+            d.dated_date > now.date() for d in supporting_documents
+        ):
+            return _error(
+                "supporting_documents_invalid", "a supporting document is dated in the future"
+            )
         expires_at = now + timedelta(hours=mandate_data.duration_hours)
         mandate_id = str(uuid.uuid4())
 
@@ -523,6 +552,9 @@ async def create_mandate(
         # And only mandates that record an organ decision carry it in the chain.
         if organ_decision is not None:
             hash_data["organ_decision"] = organ_decision.canonical()
+        # And only mandates that list supporting documents carry them in the chain.
+        if supporting_documents is not None:
+            hash_data["supporting_documents"] = [d.canonical() for d in supporting_documents]
         chain_hash = compute_hash(hash_data, previous_hash)
 
         legal_basis_json = json.dumps(
@@ -585,6 +617,11 @@ async def create_mandate(
                 "organ_decision": (
                     organ_decision.canonical() if organ_decision is not None else None
                 ),
+                "supporting_documents": (
+                    [d.canonical() for d in supporting_documents]
+                    if supporting_documents is not None
+                    else None
+                ),
                 "expires_at": expires_at.isoformat(),
                 "chain_hash": chain_hash,
             }
@@ -597,6 +634,9 @@ async def create_mandate(
         return _error(exc.code, exc.message)
 
     except OrganDecisionError as exc:
+        return _error(exc.code, exc.message)
+
+    except SupportingDocumentsError as exc:
         return _error(exc.code, exc.message)
 
     except aiosqlite.IntegrityError as exc:

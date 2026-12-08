@@ -121,8 +121,8 @@ def test_registry_lists_the_template(insurance: MandateTemplate) -> None:
 
 def test_other_templates_are_unchanged_by_the_new_one() -> None:
     sante = get_template(AGENT_SANTE_RGPD_ID)
-    assert sante.version == "1.3.2"
-    assert sante.digest() == "e2b3f3162df4727b9c37ab9302d996109e0dac774096372eec2648749c702924"
+    assert sante.version == "1.3.3"
+    assert sante.digest() == "62752279d15f780a9f0352c4c08fb6609ff162ae1cfb62a9e4b182d3dc163182"
     rh = get_template(AGENT_RH_RECRUTEMENT_ID)
     assert rh.version == "1.0.1"
     assert rh.digest() == "8ee99636e1f4d1e5674d34c8f256a29f34888512fc9647f67b92367f566e1391"

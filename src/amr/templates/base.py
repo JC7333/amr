@@ -16,6 +16,11 @@ from amr.models.perimeter import (
     parse_amount,
     pattern_reaches,
 )
+from amr.models.supporting_documents import (
+    SUPPORTING_DOCUMENTS_KEY,
+    SupportingDocument,
+    supporting_documents_to_metadata_value,
+)
 
 TEMPLATE_ID_RE = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 VERSION_RE = r"^[0-9]+\.[0-9]+\.[0-9]+$"
@@ -201,6 +206,7 @@ class MandateTemplate(BaseModel):
         metadata: dict[str, str] | None = None,
         organ_decision: OrganDecision | None = None,
         risk_classes: Sequence[RiskClass | Mapping[str, Any]] | None = None,
+        supporting_documents: Sequence[SupportingDocument] | None = None,
     ) -> dict[str, Any]:
         """Return the perimeter arguments and metadata to pass to ``create_mandate``.
 
@@ -211,6 +217,11 @@ class MandateTemplate(BaseModel):
         the agent (allowed when the template's ``organ_decision`` is not ``none``,
         mandatory when it is ``required``); create_mandate seals it into the chain hash.
 
+        ``supporting_documents`` lists the pieces behind the authorization (an impact
+        assessment, a security opinion, a governance validation, a usage charter), one
+        ``SupportingDocument`` each; any template accepts them, and create_mandate seals
+        them into the chain hash under the reserved ``supporting_documents`` key.
+
         ``risk_classes`` lets the principal tighten the template's minimum thresholds:
         a class with the name of a template class replaces it only if it is at least as
         strict (no longer ``max_token_seconds``, reaches every action the template class
@@ -220,12 +231,15 @@ class MandateTemplate(BaseModel):
         ``template_status``.
 
         The ``template_*`` metadata is a label: like other mandate metadata (except the
-        ``organ_decision`` key, which create_mandate seals) it is not sealed
+        ``organ_decision`` and ``supporting_documents`` keys, which create_mandate seals)
+        it is not sealed
         into the chain hash. The perimeter, which is sealed, is what the token issuer
         enforces.
         """
         reserved = sorted(
-            k for k in (metadata or {}) if k.startswith("template_") or k == ORGAN_DECISION_KEY
+            k
+            for k in (metadata or {})
+            if k.startswith("template_") or k in (ORGAN_DECISION_KEY, SUPPORTING_DOCUMENTS_KEY)
         )
         if reserved:
             raise ValueError(f"metadata keys reserved for the template: {reserved}")
@@ -238,6 +252,14 @@ class MandateTemplate(BaseModel):
             if organ_decision is not None
             else {}
         )
+        if supporting_documents is not None:
+            if isinstance(supporting_documents, (str, bytes, Mapping)) or not all(
+                isinstance(d, SupportingDocument) for d in supporting_documents
+            ):
+                raise ValueError("supporting_documents must be a list of SupportingDocument")
+            decision_metadata[SUPPORTING_DOCUMENTS_KEY] = (
+                supporting_documents_to_metadata_value(tuple(supporting_documents))
+            )
         perimeter = self.perimeter
         ceiling = perimeter.max_amount
         if max_amount is not None:
