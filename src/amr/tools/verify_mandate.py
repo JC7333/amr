@@ -10,6 +10,7 @@ from amr.config import settings
 from amr.db.engine import get_db, init_db
 from amr.delegation import is_expired, is_revoked, is_suspended, load_ancestors
 from amr.models.organ_decision import recorded_organ_decision
+from amr.models.supporting_documents import recorded_supporting_documents
 
 
 def _answer(authorized: bool, reason: str, row: aiosqlite.Row | None = None) -> str:
@@ -24,6 +25,7 @@ def _answer(authorized: bool, reason: str, row: aiosqlite.Row | None = None) -> 
                 "perimeter": None,
                 "parent_mandate_id": None,
                 "organ_decision": None,
+                "supporting_documents": None,
                 "expires_at": None,
             }
         )
@@ -36,6 +38,7 @@ def _answer(authorized: bool, reason: str, row: aiosqlite.Row | None = None) -> 
             "perimeter": json.loads(row["perimeter_json"]) if row["perimeter_json"] else None,
             "parent_mandate_id": row["parent_mandate_id"],
             "organ_decision": recorded_organ_decision(row["metadata_json"]),
+            "supporting_documents": recorded_supporting_documents(row["metadata_json"]),
             "expires_at": row["expires_at"],
         }
     )
@@ -112,7 +115,10 @@ async def verify_mandate(
         reason (str), scope (str), perimeter (dict|null),
         parent_mandate_id (str|null), organ_decision (dict|null: the body,
         title, date, reference and authorized personnel of the decision that
-        authorized the agent, when the mandate records one), expires_at (str|null).
+        authorized the agent, when the mandate records one), supporting_documents
+        (list|null: the pieces behind the authorization, each with kind, holder,
+        title, dated and reference, as the principal declared them), expires_at
+        (str|null).
         authorized=True means an active mandate exists; the caller should verify
         that the action falls within the returned scope.
     """

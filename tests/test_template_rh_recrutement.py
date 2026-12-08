@@ -120,8 +120,8 @@ def test_registry_lists_both_templates(rh: MandateTemplate) -> None:
 
 def test_health_template_is_unchanged_by_the_new_one() -> None:
     sante = get_template(AGENT_SANTE_RGPD_ID)
-    assert sante.version == "1.3.2"
-    assert sante.digest() == "e2b3f3162df4727b9c37ab9302d996109e0dac774096372eec2648749c702924"
+    assert sante.version == "1.3.3"
+    assert sante.digest() == "62752279d15f780a9f0352c4c08fb6609ff162ae1cfb62a9e4b182d3dc163182"
 
 
 def test_digest_is_pinned(rh: MandateTemplate) -> None:

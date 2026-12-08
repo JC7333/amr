@@ -22,7 +22,11 @@ Three AMR servers share one throw-away registry. Each sees only the tools of its
 1. **The scribe cannot authorize itself.** It asks for its own mandate and is refused
    (`root_mandate_needs_principal`): an agent can only act under a mandate someone gave it.
 2. **The principal signs the mandate.** It registers its key once, then signs a mandate
-   that records the committee decision (body, title, date, reference, who it designates).
+   that records the committee decision (body, title, date, reference, who it designates)
+   and, one line each, the pieces behind the authorization: the entry in the record of
+   processing and the impact assessment (data protection officer), the security opinion
+   (security officer) and the usage charter; the committee validation is the decision
+   itself.
    The scribe may transcribe, draft the note, draft the letter, and file the note. It may
    never prescribe, diagnose, code, export or delete a record, send a letter, write to a
    patient, or create another agent. Filing a note is in a risk class: its authorization
@@ -60,6 +64,9 @@ The test suite runs the example (`tests/test_scribe_example.py`).
 - The registry writes down the validator the scribe declares. It does not authenticate
   that doctor. The record system is the one that compares the validator and the text
   with what it knows (who is logged in, which text it receives).
+- The registry records the committee decision and the pieces behind the authorization
+  as the principal declares them. It does not check that they exist, who issued them or
+  what they say.
 - The log holds what the scribe declares it did. It is a declaration, not a proof that
   the act took place.
 - The receipt holds what the record system declares it did. It is not signed, and it

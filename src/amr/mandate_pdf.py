@@ -17,6 +17,10 @@ import textwrap
 from typing import Any
 
 from amr.crypto.principal import MANDATE_CONTEXT, PrincipalSignatureError
+from amr.models.supporting_documents import (
+    SupportingDocumentsError,
+    supporting_documents_from_metadata,
+)
 
 ATTACHMENT_NAME = "amr-mandate.json"
 
@@ -114,6 +118,36 @@ def _parse_payload(payload: bytes) -> dict[str, Any]:
     return content
 
 
+def _document_rows(content: dict[str, Any]) -> list[tuple[str, str]]:
+    """One row per supporting document the content lists, none if it lists none.
+
+    A malformed list gets no row here (create_mandate refuses it); it still shows in the
+    exact content below.
+    """
+    metadata = content.get("metadata")
+    if not isinstance(metadata, dict):
+        return []
+    try:
+        documents = supporting_documents_from_metadata(metadata)
+    except (SupportingDocumentsError, TypeError):
+        return []
+    rows = []
+    for number, document in enumerate(documents or (), start=1):
+        text = f"{document.kind}: {document.title}, held by {document.holder}, {document.dated}"
+        if document.reference is not None:
+            text += f", ref. {document.reference}"
+        rows.append((f"Supporting document {number}", text))
+    if rows:
+        rows.append(
+            (
+                "About these documents",
+                "as the principal declares them; the registry does not check that they"
+                " exist or what they say",
+            )
+        )
+    return rows
+
+
 def _summary(content: dict[str, Any]) -> list[tuple[str, str]]:
     basis = content.get("legal_basis") or {}
     basis_text = ", ".join(
@@ -130,6 +164,7 @@ def _summary(content: dict[str, Any]) -> list[tuple[str, str]]:
         ("Parent mandate", str(content.get("parent_mandate_id") or "none (root mandate)")),
         ("Signed at (in the content)", str(content.get("signed_at"))),
     ]
+    rows.extend(_document_rows(content))
     perimeter = content.get("perimeter")
     if not isinstance(perimeter, dict):
         rows.append(("Perimeter", "none (free-text scope only)"))

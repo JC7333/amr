@@ -24,7 +24,10 @@ Trois serveurs AMR partagent un registre jetable. Chacun ne voit que les outils 
    qu'une personne lui a donné.
 2. **Le mandant signe le mandat.** Il enregistre sa clé une fois, puis signe un mandat
    qui garde la décision de la commission (organe, intitulé, date, référence, personne
-   désignée). Le scribe peut transcrire, rédiger la note, rédiger le courrier et classer
+   désignée) et, une ligne chacune, les pièces sur lesquelles repose l'autorisation :
+   l'inscription au registre des traitements et l'analyse d'impact (délégué à la
+   protection des données), l'avis de sécurité (responsable de la sécurité) et la charte
+   d'usage ; la validation de la commission est la décision elle-même. Le scribe peut transcrire, rédiger la note, rédiger le courrier et classer
    la note. Il ne peut jamais prescrire, poser un diagnostic, coder, exporter ou effacer
    un dossier, envoyer un courrier, écrire à un patient ni créer un autre agent. Classer
    une note est dans une classe de risque : son autorisation dure 30 secondes et le
@@ -62,6 +65,9 @@ La suite de tests exécute l'exemple (`tests/test_scribe_example.py`).
 - Le registre note le validateur que le scribe déclare. Il n'authentifie pas ce médecin.
   C'est le dossier patient qui compare le validateur et le texte à ce qu'il sait (qui est
   connecté, quel texte il reçoit).
+- Le registre garde la décision de la commission et les pièces de l'autorisation telles
+  que le mandant les déclare. Il ne vérifie pas qu'elles existent, qui les a rendues ni
+  ce qu'elles disent.
 - Le journal garde ce que le scribe déclare avoir fait. C'est une déclaration, pas la
   preuve que l'acte a eu lieu.
 - Le reçu garde ce que le dossier patient déclare avoir fait. Il n'est pas signé, il

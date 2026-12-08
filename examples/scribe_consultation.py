@@ -42,7 +42,7 @@ import os
 import sys
 import tempfile
 from contextlib import AsyncExitStack
-from datetime import date
+from datetime import UTC, datetime
 from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -61,10 +61,43 @@ RECORD_SYSTEM = "receiver:example-patient-record"
 ORGAN_DECISION = {
     "body": "Digital strategy committee (fictitious hospital)",
     "title": "Trial of an AI scribe in outpatient consultations",
-    "decided_on": date.today().isoformat(),
+    "decided_on": datetime.now(UTC).date().isoformat(),
     "reference": "EXAMPLE-2026-01",
     "authorized_personnel": ["Head of the digital department (example)"],
 }
+
+# The pieces behind the authorization, one line each. The committee validation is the
+# organ decision above. The registry records them as declared and checks none of them.
+SUPPORTING_DOCUMENTS = [
+    {
+        "kind": "record_of_processing",
+        "holder": "Data protection officer (example)",
+        "title": "Entry for the AI scribe in the record of processing",
+        "dated": datetime.now(UTC).date().isoformat(),
+        "reference": None,
+    },
+    {
+        "kind": "impact_assessment",
+        "holder": "Data protection officer (example)",
+        "title": "Impact assessment of the AI scribe",
+        "dated": datetime.now(UTC).date().isoformat(),
+        "reference": "EXAMPLE-DPIA-01",
+    },
+    {
+        "kind": "security_opinion",
+        "holder": "Security officer (example)",
+        "title": "Security opinion on the AI scribe",
+        "dated": datetime.now(UTC).date().isoformat(),
+        "reference": None,
+    },
+    {
+        "kind": "usage_charter",
+        "holder": "Digital governance body (example)",
+        "title": "Charter for the use of AI tools",
+        "dated": datetime.now(UTC).date().isoformat(),
+        "reference": None,
+    },
+]
 
 MANDATE = {
     "principal_id": PRINCIPAL,
@@ -204,7 +237,13 @@ async def run(workdir: Path) -> None:
         decision = json.dumps(
             ORGAN_DECISION, sort_keys=True, separators=(",", ":"), ensure_ascii=False
         )
-        mandate_args = {**MANDATE, "metadata": {"organ_decision": decision}}
+        pieces = json.dumps(
+            SUPPORTING_DOCUMENTS, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+        mandate_args = {
+            **MANDATE,
+            "metadata": {"organ_decision": decision, "supporting_documents": pieces},
+        }
         prepared = await call(principal, "principal", "prepare_mandate_signature", **mandate_args)
         signature = b64url(key.sign(b64url_decode(prepared["payload_b64url"])))
         mandate = await call(
@@ -219,6 +258,11 @@ async def run(workdir: Path) -> None:
         check(
             (mandate.get("organ_decision") or {}).get("reference") == "EXAMPLE-2026-01",
             "the committee decision is recorded with the mandate",
+        )
+        check(
+            [d["kind"] for d in mandate.get("supporting_documents") or []]
+            == [d["kind"] for d in SUPPORTING_DOCUMENTS],
+            "the four pieces behind the authorization are recorded, one line each",
         )
         mandate_id = mandate["mandate_id"]
 

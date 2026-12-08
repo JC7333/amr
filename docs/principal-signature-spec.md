@@ -138,7 +138,8 @@ nothing. It returns a PDF (`pdf_base64`) that:
 
 - shows the principal, the agent, the scope, the legal basis, the duration, the parent
   mandate, `signed_at` and the perimeter (allowed and forbidden actions, ceilings,
-  delegation), then the whole payload, indented. In this summary, runs of whitespace in
+  delegation), one row per supporting document when the metadata lists them (with a
+  row saying the registry does not check them), then the whole payload, indented. In this summary, runs of whitespace in
   a value are shown as one space and every wrapped line is indented, so only the real
   labels start at the left margin;
 - carries the exact payload bytes as the attached file `amr-mandate.json`

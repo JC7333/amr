@@ -392,7 +392,7 @@ Each template published here is a provisional sector baseline. Its `stewardship`
 says so (status `provisional` until a body of the sector takes it over, who holds it,
 the practitioner reviewers recorded: none so far); the block is part of the template
 digest and its status is copied into the mandate metadata as `template_status`. The
-template's risk classes are minimum thresholds (for `agent-sante-rgpd`, version 1.3.2:
+template's risk classes are minimum thresholds (for `agent-sante-rgpd`, version 1.3.3:
 an order token lives at most 30 seconds and asks for a registry re-check;
 `agent-rh-recrutement` 1.0.1, `agent-credit` 1.0.1 and `agent-assurance-sante-vie` 1.0.1 set
 none, since none of their allowed actions is irreversible; `agent-support-client` 1.0.1 sets
@@ -405,6 +405,19 @@ When a body (committee, board) authorized the agent, the mandate can record its 
 the health template accepts it, `create_mandate` seals it into the chain hash (root
 mandates with a closed list of allowed actions only), and `verify_mandate` and
 `get_proof` return it. Mandates without it keep their exact hash.
+
+The authorization of a tool in an organisation often rests on several pieces, each with
+its own holder: in a hospital, the record of processing and the impact assessment (data
+protection officer), the security opinion (security officer), the validation of the
+governance body and the usage charter. A root mandate can list them, one line per piece
+(`supporting_documents`: kind, holder, title, date, optional reference; 1 to 20 pieces;
+`SupportingDocument` and `create_mandate_kwargs(supporting_documents=...)` with a
+template). `create_mandate` checks their form (date `YYYY-MM-DD`, not after the
+registry's UTC date) and seals them into the chain hash; a principal signature covers
+them; the PDF of the mandate shows one line per piece; `verify_mandate` and `get_proof`
+return them. The registry records the pieces as the principal declares them: it does not
+check that they exist, who issued them or what they say. Mandates without them keep
+their exact hash.
 
 ### Third-party verification: the receiver checks the mandate alone
 

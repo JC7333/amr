@@ -36,7 +36,7 @@ ROOT = {
 
 KEYS = {
     "authorized", "mandate_id", "reason", "scope", "perimeter", "parent_mandate_id",
-    "organ_decision", "expires_at",
+    "organ_decision", "supporting_documents", "expires_at",
 }
 
 

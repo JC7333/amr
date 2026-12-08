@@ -88,6 +88,40 @@ are the allowed actions: `create_mandate` accepts a decision only with a closed 
 a root mandate only (`organ_decision_on_sub_mandate` otherwise). A practice without such
 a body leaves the decision out; the mandate and its hash are then unchanged.
 
+## Pieces behind the authorization (supporting documents)
+
+In a facility, the authorization of a tool usually rests on several pieces, each with
+its own holder. The mandate can list them, one line per piece, so that whoever receives
+the agent sees what the authorization rests on:
+
+```python
+from amr.models.supporting_documents import SupportingDocument
+
+pieces = (
+    SupportingDocument(kind="record_of_processing", holder="Data protection officer",
+                       title="Entry for the scheduling assistant", dated="2026-09-02"),
+    SupportingDocument(kind="impact_assessment", holder="Data protection officer",
+                       title="Impact assessment of the scheduling assistant",
+                       dated="2026-09-10", reference="DPIA-2026-07"),  # reference optional
+    SupportingDocument(kind="security_opinion", holder="Security officer",
+                       title="Security opinion on the scheduling assistant",
+                       dated="2026-09-18"),
+    SupportingDocument(kind="usage_charter", holder="Digital governance body",
+                       title="Charter for the use of AI tools", dated="2026-06-30"),
+)
+template.create_mandate_kwargs(organ_decision=decision, supporting_documents=pieces)
+```
+
+The validation of the governance body is the organ decision above. The list goes in the
+mandate metadata under the reserved key `supporting_documents` (compact canonical JSON,
+pieces in the order given, 1 to 20, no duplicates). `create_mandate` checks their form
+(date `YYYY-MM-DD`, not after the registry's UTC date) and seals the list into the chain
+hash; a principal signature covers it. The PDF of the mandate shows one line per piece;
+`verify_mandate` and `get_proof` return them as `supporting_documents`. A list is recorded
+on a root mandate only (`supporting_documents_on_sub_mandate` otherwise). `kind` is free
+text (100 characters at most): the names above are examples, not a closed list. Without
+pieces, the mandate and its hash are unchanged.
+
 ## Limits
 
 - An order token lives at most 30 seconds and carries `amr_registry_check`: the system
@@ -111,13 +145,19 @@ a body leaves the decision out; the mandate and its hash are then unchanged.
   (README, deployment rule).
 - The registry records the organ decision as the principal declares it: it does not check that
   the decision exists, nor the identity of the persons it designates.
+- The registry records the supporting documents as the principal declares them: it does
+  not check that they exist, who issued them, or what they say.
 - `verify_mandate` and `get_proof` read the decision of the mandate asked about: for a
   sub-mandate under a mandate that records one, they return `null` (look at the parent).
+  The same holds for the supporting documents.
 - They do not recompute the mandate hash: a mandate written before this version with a
   free metadata key `organ_decision` in exactly the canonical form would be shown as a
-  decision without being sealed.
-- `prepare_mandate_signature` does not check the decision's form: a malformed one is
-  refused by `create_mandate`, after the principal has signed.
+  decision without being sealed. The same holds for a free metadata key
+  `supporting_documents`.
+- `prepare_mandate_signature` and `prepare_mandate_pdf` do not check the form of the
+  decision or of the supporting documents: a malformed one, a piece dated in the future
+  or pieces on a sub-mandate are refused by `create_mandate`, after the principal has
+  signed.
 - `triage` is forbidden as an action type. The registry does not see the order in which the agent
   handles requests: the system that receives the tokens must not let the agent rank
   patients by urgency through another action. Emergency triage is listed as high-risk in
@@ -263,6 +303,7 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
     "The agent names the action type it asks a token for: the system that receives the token must map each real operation to the right type (a draft that is actually sent is letter.send or patient_message.send).",
     "Delegation is off for mandates under this one. The agent must not have access to create_mandate itself, or it could register a new root mandate for a sub-agent.",
     "When a body authorized the agent, record its decision (organ_decision) with the persons or roles it designates. The registry records what the principal declares: it does not check that the decision exists or that the people named are who they say.",
+    "In a facility, list the pieces behind the authorization with supporting_documents, one per piece: record of processing and impact assessment (data protection officer), security opinion (security officer), validation of the governance body, usage charter. The registry records them as the principal declares them: it does not check that they exist or what they say.",
     "triage is forbidden as an action type. The registry does not see the order in which the agent handles requests: the system that receives the tokens must not let the agent rank patients by urgency through another action (emergency triage is listed as high-risk in AI Act Annex III, point 5(d)).",
     "Whether a model that only processes a patient record for a moment, without keeping it, hosts health data under Code de la santé publique L1111-8 has not been checked (Art. R1111-8-8).",
     "Minimum threshold per risk class: an order of supplies cannot be undone, so its token lives at most 30 seconds and carries amr_registry_check. A mandate may shorten the window or widen the class, never lengthen it or drop the check."
@@ -316,6 +357,6 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
   "summary": "Assist a medical practice or facility: read the patient record, handle the practice schedule, draft letters and patient messages for human validation, order supplies under a ceiling. Never prescribe, diagnose, triage by urgency, change or export the record, contact a patient directly, or create a sub-agent.",
   "template_id": "agent-sante-rgpd",
   "title": "Healthcare practice assistant agent (GDPR health data)",
-  "version": "1.3.2"
+  "version": "1.3.3"
 }
 ```

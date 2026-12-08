@@ -32,6 +32,7 @@ from amr.delegation import load_ancestors
 from amr.did_web import DidWebError, is_did_web, key_published, parse
 from amr.models.organ_decision import recorded_organ_decision
 from amr.models.perimeter import Perimeter
+from amr.models.supporting_documents import recorded_supporting_documents
 from amr.tools.contest_action import (
     CONTEST_EVENT,
     contest_hash_valid,
@@ -594,8 +595,10 @@ async def get_proof(
           - mandate: dict with full mandate details, including principal_signature
             ({signature, signed_at, key_id, public_key, key_proof_signature, payload,
             algorithm} or null), organ_decision (the decision of the body that
-            authorized the agent, or null), status ("revoked" once revoke_mandate ran,
-            whatever the stored status, which stays in stored_status) and revocation
+            authorized the agent, or null), supporting_documents (the pieces behind
+            the authorization as the principal declared them, or null), status
+            ("revoked" once revoke_mandate ran, whatever the stored status, which
+            stays in stored_status) and revocation
             ({revoked_at, reason, principal_signature, chain_hash} or null); status is
             "suspended" while a suspension is in force (suspend_mandate), with
             suspension ({suspended_at, reason, key_id, chain_hash} or null)
@@ -744,6 +747,9 @@ async def get_proof(
             ),
             "principal_signature": None,
             "organ_decision": recorded_organ_decision(mandate_row["metadata_json"]),
+            "supporting_documents": recorded_supporting_documents(
+                mandate_row["metadata_json"]
+            ),
             "chain_hash": mandate_row["chain_hash"],
         }
 
