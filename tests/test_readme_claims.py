@@ -95,6 +95,7 @@ OVERCLAIMS = [
     "supports this requirement",
     "maps to the eidas",
     "minimum 6 months",
+    "electronic mandates for ai agents",
     "mandate behind each agent and its actions",
     "until when, and what it did",
 ]
@@ -114,6 +115,8 @@ def test_regulatory_table_says_the_pack_complements_the_logs(name: str) -> None:
     lines = DOCS[name].splitlines()
     row = next(line for line in lines if line.startswith("| **EU AI Act Art.26(6)**"))
     assert "at least six months" in row
+    assert "appropriate to its intended purpose" in row
+    assert "in particular on personal data protection" in row
     assert "to the extent they are under their control" in row
     assert "complement those logs; they do not replace them" in row
 

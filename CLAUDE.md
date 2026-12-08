@@ -96,8 +96,8 @@ uv run python -c "from amr.config import settings; print(settings.server_name)"
 | Regulation | Relevance |
 |---|---|
 | **EU AI Act Art.26** | Deployers of high-risk AI systems must assign human oversight and keep the logs the system generates. AMR records the mandate behind each agent and the actions the agent declares, as evidence for that oversight. Applies from 2 December 2027 (Annex III) and 2 August 2028 (Annex I), Regulation (EU) 2026/1744. |
-| **EU AI Act Art.26(6)** | Deployers keep the logs the system automatically generates, to the extent they are under their control, for at least six months. AMR's append-only journal and Proof Pack complement those logs; they do not replace them. |
-| **eIDAS 2.0** | Electronic mandates for AI agents acting on behalf of natural/legal persons. AMR is designed with eIDAS 2.0 in mind; it is not a qualified trust service and not part of the eIDAS trust framework. |
+| **EU AI Act Art.26(6)** | Deployers keep the logs the system automatically generates, to the extent they are under their control, for a period appropriate to its intended purpose of at least six months, unless Union or national law, in particular on personal data protection, provides otherwise. AMR's append-only journal and Proof Pack complement those logs; they do not replace them. |
+| **eIDAS 2.0** | Electronic identification and representation of natural and legal persons; relevant to agents acting on their behalf. AMR is designed with eIDAS 2.0 in mind; it is not a qualified trust service and not part of the eIDAS trust framework. |
 | **Fines** | Non-compliance with Art.26 can be fined up to €15 million or 3% of worldwide annual turnover, whichever is higher (Art. 99(4) of Regulation (EU) 2024/1689; for SMEs and start-ups, whichever is lower, Art. 99(6)). Never write €30M or 6% (2021 proposal, not the adopted text). |
 
 ---

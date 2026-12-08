@@ -1383,8 +1383,8 @@ signature is proof. See `docs/insurer-dossier-spec.md`.
 | Regulation | Relevance to mandatia |
 |---|---|
 | **EU AI Act Art.26** | Deployers of high-risk AI systems must use them as instructed, assign human oversight and keep the logs the system generates. mandatia records the mandate behind each agent and the actions the agent declared, as evidence for that oversight. Applies from **2 December 2027** (Annex III systems) and **2 August 2028** (Annex I systems), [Regulation (EU) 2026/1744](https://eur-lex.europa.eu/eli/reg/2026/1744/oj). |
-| **EU AI Act Art.26(6)** | Deployers keep the logs a high-risk system automatically generates, to the extent they are under their control, for at least six months. mandatia's append-only journal and Proof Pack complement those logs; they do not replace them. |
-| **eIDAS 2.0** | Electronic mandates for AI agents acting on behalf of natural or legal persons. mandatia is designed with eIDAS 2.0 in mind; it is not a qualified trust service and not part of the eIDAS trust framework. |
+| **EU AI Act Art.26(6)** | Deployers keep the logs a high-risk system automatically generates, to the extent they are under their control, for a period appropriate to its intended purpose of at least six months, unless Union or national law, in particular on personal data protection, provides otherwise. mandatia's append-only journal and Proof Pack complement those logs; they do not replace them. |
+| **eIDAS 2.0** | Electronic identification and representation of natural and legal persons; relevant to agents acting on their behalf. mandatia is designed with eIDAS 2.0 in mind; it is not a qualified trust service and not part of the eIDAS trust framework. |
 | **Fines** | Non-compliance with Article 26 can be fined up to **€15 million or 3% of worldwide annual turnover**, whichever is higher ([Art. 99(4)](https://eur-lex.europa.eu/eli/reg/2024/1689/oj); for SMEs and start-ups, whichever is lower, Art. 99(6)). |
 
 ---
