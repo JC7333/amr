@@ -42,7 +42,7 @@ import os
 import sys
 import tempfile
 from contextlib import AsyncExitStack
-from datetime import date
+from datetime import UTC, datetime
 from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -61,7 +61,7 @@ RECORD_SYSTEM = "receiver:example-patient-record"
 ORGAN_DECISION = {
     "body": "Digital strategy committee (fictitious hospital)",
     "title": "Trial of an AI scribe in outpatient consultations",
-    "decided_on": date.today().isoformat(),
+    "decided_on": datetime.now(UTC).date().isoformat(),
     "reference": "EXAMPLE-2026-01",
     "authorized_personnel": ["Head of the digital department (example)"],
 }
@@ -73,28 +73,28 @@ SUPPORTING_DOCUMENTS = [
         "kind": "record_of_processing",
         "holder": "Data protection officer (example)",
         "title": "Entry for the AI scribe in the record of processing",
-        "dated": date.today().isoformat(),
+        "dated": datetime.now(UTC).date().isoformat(),
         "reference": None,
     },
     {
         "kind": "impact_assessment",
         "holder": "Data protection officer (example)",
         "title": "Impact assessment of the AI scribe",
-        "dated": date.today().isoformat(),
+        "dated": datetime.now(UTC).date().isoformat(),
         "reference": "EXAMPLE-DPIA-01",
     },
     {
         "kind": "security_opinion",
         "holder": "Security officer (example)",
         "title": "Security opinion on the AI scribe",
-        "dated": date.today().isoformat(),
+        "dated": datetime.now(UTC).date().isoformat(),
         "reference": None,
     },
     {
         "kind": "usage_charter",
         "holder": "Digital governance body (example)",
         "title": "Charter for the use of AI tools",
-        "dated": date.today().isoformat(),
+        "dated": datetime.now(UTC).date().isoformat(),
         "reference": None,
     },
 ]

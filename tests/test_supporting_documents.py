@@ -236,6 +236,12 @@ def test_any_template_takes_the_pieces_as_a_keyword() -> None:
     assert SUPPORTING_DOCUMENTS_KEY not in without["metadata"]
 
 
+def test_template_takes_any_iterable_of_pieces() -> None:
+    sante = get_template(AGENT_SANTE_RGPD_ID)
+    kwargs = sante.create_mandate_kwargs(supporting_documents=(d for d in _four()))
+    assert kwargs["metadata"][SUPPORTING_DOCUMENTS_KEY] == _value()
+
+
 def test_supporting_documents_key_is_reserved_in_principal_metadata() -> None:
     sante = get_template(AGENT_SANTE_RGPD_ID)
     with pytest.raises(ValueError, match="reserved"):

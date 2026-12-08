@@ -253,12 +253,13 @@ class MandateTemplate(BaseModel):
             else {}
         )
         if supporting_documents is not None:
-            if isinstance(supporting_documents, (str, bytes, Mapping)) or not all(
-                isinstance(d, SupportingDocument) for d in supporting_documents
-            ):
+            if isinstance(supporting_documents, (str, bytes, Mapping)):
+                raise ValueError("supporting_documents must be a list of SupportingDocument")
+            pieces = tuple(supporting_documents)
+            if not all(isinstance(d, SupportingDocument) for d in pieces):
                 raise ValueError("supporting_documents must be a list of SupportingDocument")
             decision_metadata[SUPPORTING_DOCUMENTS_KEY] = (
-                supporting_documents_to_metadata_value(tuple(supporting_documents))
+                supporting_documents_to_metadata_value(pieces)
             )
         perimeter = self.perimeter
         ceiling = perimeter.max_amount

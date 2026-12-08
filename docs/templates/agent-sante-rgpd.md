@@ -149,12 +149,15 @@ pieces, the mandate and its hash are unchanged.
   not check that they exist, who issued them, or what they say.
 - `verify_mandate` and `get_proof` read the decision of the mandate asked about: for a
   sub-mandate under a mandate that records one, they return `null` (look at the parent).
+  The same holds for the supporting documents.
 - They do not recompute the mandate hash: a mandate written before this version with a
   free metadata key `organ_decision` in exactly the canonical form would be shown as a
   decision without being sealed. The same holds for a free metadata key
   `supporting_documents`.
-- `prepare_mandate_signature` does not check the decision's form: a malformed one is
-  refused by `create_mandate`, after the principal has signed.
+- `prepare_mandate_signature` and `prepare_mandate_pdf` do not check the form of the
+  decision or of the supporting documents: a malformed one, a piece dated in the future
+  or pieces on a sub-mandate are refused by `create_mandate`, after the principal has
+  signed.
 - `triage` is forbidden as an action type. The registry does not see the order in which the agent
   handles requests: the system that receives the tokens must not let the agent rank
   patients by urgency through another action. Emergency triage is listed as high-risk in
