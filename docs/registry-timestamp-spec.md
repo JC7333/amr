@@ -103,8 +103,8 @@ its key, or the timestamp chain is broken, `true` otherwise.
 The re-check reads each table once, up to the largest anchored rowid, for all the
 timestamps that cover the mandate: the digest of the rows up to an anchored rowid is the
 running digest at that rowid, so the answers are those of checking each anchor alone,
-and the time grows with the size of the registry, not with its size times the number of
-timestamps.
+and the hashing grows with the size of the registry, not with its size times the number
+of timestamps (each timestamp still has its own response check and action count).
 
 ## Limits
 

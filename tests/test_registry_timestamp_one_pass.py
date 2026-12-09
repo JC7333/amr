@@ -79,6 +79,49 @@ async def test_one_pass_gives_the_digest_of_each_prefix() -> None:
     assert mandate_id
 
 
+def _reference_digest(temp_db: Path, table: str, last_rowid: int) -> tuple[int, str]:
+    """The digest as the specification defines it, computed apart from AMR's code."""
+    conn = sqlite3.connect(str(temp_db))
+    try:
+        rows = conn.execute(rt._ANCHOR_V1_SQL[table], (last_rowid,)).fetchall()
+    finally:
+        conn.close()
+    digest = hashlib.sha256()
+    for row in rows:
+        cells = [{"hex": bytes(v).hex()} if isinstance(v, bytes) else v for v in row]
+        line = json.dumps(cells, separators=(",", ":"), ensure_ascii=True)
+        digest.update(hashlib.sha256(line.encode("utf-8")).digest())
+    return len(rows), digest.hexdigest()
+
+
+async def test_one_pass_matches_an_independent_reference_on_every_table(temp_db: Path) -> None:
+    """Rowid gaps (a deleted row) and a negative rowid included."""
+    await _fill(5)
+    await _anchor()
+    _tamper(temp_db, "DELETE FROM action_logs WHERE rowid = 3")
+    conn = sqlite3.connect(str(temp_db))
+    conn.row_factory = sqlite3.Row
+    row = dict(conn.execute("SELECT * FROM action_logs WHERE rowid = 1").fetchone())
+    conn.close()
+    row["id"] = "negative-rowid"
+    columns = ", ".join(["rowid", *row])
+    marks = ", ".join("?" * (len(row) + 1))
+    _tamper(
+        temp_db,
+        f"INSERT INTO action_logs ({columns}) VALUES ({marks})",  # noqa: S608 - test, fixed columns
+        (-2, *row.values()),
+    )
+    wanted = [0, 1, 2, 3, 4, 5, 6, 50, 2]
+    db = await get_db()
+    try:
+        for table in ANCHOR_V1_COLUMNS:
+            together = await rt._table_digests(db, table, wanted)
+            for last_rowid in wanted:
+                assert together[last_rowid] == _reference_digest(temp_db, table, last_rowid)
+    finally:
+        await db.close()
+
+
 async def test_the_prefix_digest_is_the_one_the_specification_defines() -> None:
     """rows and SHA-256 over the SHA-256 of each row line, as written in the spec."""
     await _fill(3)
@@ -234,7 +277,6 @@ async def test_each_row_is_hashed_once_whatever_the_number_of_anchors(
         await db.close()
     # One hash per row of each table up to the last anchor, not one per row and anchor.
     assert calls == action_rows + mandate_rows + _other_rows(anchors[-1])
-    assert calls < 2 * (action_rows + mandate_rows) + _other_rows(anchors[-1])
 
 
 def _other_rows(anchor: dict) -> int:
