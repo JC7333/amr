@@ -100,10 +100,17 @@ be read); with `actions_covered`, the response (base64) and the anchor. `gen_tim
 the chain is whole, `false` when a covering anchor no longer matches, a response does not
 match, a signature no longer verifies, a stored anchor is malformed or no longer hashes to
 its key, or the timestamp chain is broken, `true` otherwise.
+The re-check reads each table once, up to the largest anchored rowid, for all the
+timestamps that cover the mandate: the digest of the rows up to an anchored rowid is the
+running digest at that rowid, so the answers are those of checking each anchor alone,
+and the time grows with the size of the registry, not with its size times the number of
+timestamps.
 
 ## Limits
 
 - Rows written after the last timestamp are not covered until the next one.
+- The Proof Pack carries the response and the anchor of every timestamp that covers the
+  mandate: a registry stamped often gives an old mandate a larger Proof Pack.
 - AMR does not say whether a service is qualified under eIDAS: that is the operator's
   choice of trust roots.
 - No revocation check of the service's certificate.

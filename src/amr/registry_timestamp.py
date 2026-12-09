@@ -360,18 +360,43 @@ def _cell(value: Any) -> Any:
     return value
 
 
+def _row_sha256(values: tuple[Any, ...]) -> bytes:
+    line = json.dumps([_cell(value) for value in values], separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(line.encode("utf-8")).digest()
+
+
 async def _table_digest(db: aiosqlite.Connection, table: str, last_rowid: int) -> tuple[int, str]:
     """(rows, sha256) over the rows of a table up to last_rowid, in rowid order."""
-    cursor = await db.execute(_ANCHOR_V1_SQL[table], (last_rowid,))
+    return (await _table_digests(db, table, [last_rowid]))[last_rowid]
+
+
+async def _table_digests(
+    db: aiosqlite.Connection, table: str, last_rowids: list[int]
+) -> dict[int, tuple[int, str]]:
+    """(rows, sha256) of a table up to each of several last_rowids, read in one pass.
+
+    The same values as _table_digest for each last_rowid: the digest over the rows up
+    to a rowid is the running digest when the next rowid is passed, so the table is
+    read once, up to the largest rowid, however many anchors are checked."""
+    wanted = sorted(set(last_rowids))
+    digests: dict[int, tuple[int, str]] = {}
+    if not wanted:
+        return digests
+    cursor = await db.execute(_ANCHOR_V1_SQL[table], (wanted[-1],))
     digest = hashlib.sha256()
     rows = 0
+    pending = 0
     for row in await cursor.fetchall():
-        line = json.dumps(
-            [_cell(value) for value in tuple(row)], separators=(",", ":"), ensure_ascii=True
-        )
-        digest.update(hashlib.sha256(line.encode("utf-8")).digest())
+        values = tuple(row)
+        # The first column is the rowid (ORDER BY rowid ASC).
+        while pending < len(wanted) and values[0] > wanted[pending]:
+            digests[wanted[pending]] = (rows, digest.hexdigest())
+            pending += 1
+        digest.update(_row_sha256(values))
         rows += 1
-    return rows, digest.hexdigest()
+    for last_rowid in wanted[pending:]:
+        digests[last_rowid] = (rows, digest.hexdigest())
+    return digests
 
 
 async def compute_anchor(db: aiosqlite.Connection, now: datetime) -> dict[str, Any]:
@@ -433,11 +458,26 @@ def check_anchor_shape(anchor: Any) -> dict[str, Any]:
 async def anchor_intact(db: aiosqlite.Connection, anchor: dict[str, Any]) -> bool:
     """Whether the registry still holds, up to each anchored rowid, exactly what was
     anchored. False shows a row changed, deleted or inserted below an anchored rowid."""
-    for table, entry in anchor["tables"].items():
-        rows, digest = await _table_digest(db, table, entry["last_rowid"])
-        if rows != entry["rows"] or digest != entry["sha256"]:
-            return False
-    return True
+    return (await anchors_intact(db, [anchor]))[0]
+
+
+async def anchors_intact(db: aiosqlite.Connection, anchors: list[dict[str, Any]]) -> list[bool]:
+    """anchor_intact for each anchor, in order, reading each table once for all of them
+    (a Proof Pack re-checks every timestamp that covers the mandate)."""
+    if not anchors:
+        return []
+    computed: dict[str, dict[int, tuple[int, str]]] = {}
+    for table in ANCHOR_V1_COLUMNS:
+        computed[table] = await _table_digests(
+            db, table, [anchor["tables"][table]["last_rowid"] for anchor in anchors]
+        )
+    return [
+        all(
+            computed[table][entry["last_rowid"]] == (entry["rows"], entry["sha256"])
+            for table, entry in anchor["tables"].items()
+        )
+        for anchor in anchors
+    ]
 
 
 def timestamp_request(anchor: dict[str, Any]) -> bytes:

@@ -23,6 +23,7 @@ from amr.registry_timestamp import (
     TimestampError,
     anchor_intact,
     anchor_sha256,
+    anchors_intact,
     canonical,
     check_anchor_shape,
     check_timestamp_response,
@@ -109,6 +110,7 @@ async def mandate_timestamps(
         roots, roots_unreadable = None, True
     records: list[dict[str, Any]] = []
     intact: bool | None = None if chain_ok else False
+    covering: list[tuple[dict[str, Any], dict[str, Any]]] = []
     for row in rows:
         try:
             anchor = check_anchor_shape(json.loads(row["anchor_json"]))
@@ -117,12 +119,15 @@ async def mandate_timestamps(
             continue
         if found is None or found["r"] > anchor["tables"]["mandates"]["last_rowid"]:
             continue
+        covering.append((row, anchor))
+    # Every covering anchor re-checked against the registry, each table read once.
+    stills = await anchors_intact(db, [anchor for _, anchor in covering])
+    for (row, anchor), still in zip(covering, stills, strict=True):
         cursor = await db.execute(
             "SELECT COUNT(*) AS n FROM action_logs WHERE mandate_id = ? AND rowid <= ?",
             (mandate_id, anchor["tables"]["action_logs"]["last_rowid"]),
         )
         actions_covered = int((await cursor.fetchone())["n"])
-        still = await anchor_intact(db, anchor)
         # Read again from the signed response, never from the editable columns: the
         # response must date this stored anchor (imprint, nonce, date), whether or not
         # trust roots are set, and say what the columns say.
