@@ -182,12 +182,11 @@ async def test_a_suspension_written_after_the_timestamp_is_not_a_change(
     assert proof["registry_timestamps"][0]["anchor_intact"] is True
 
 
-async def test_a_suspension_inserted_below_the_anchor_is_detected(
+async def test_a_suspension_replaced_under_the_same_id_is_detected(
     trusted: Path,  # noqa: F811
     temp_db: Path,
 ) -> None:
-    """A row slipped in with a rowid at most the anchored one (the anchored row removed and
-    another put back under the same id) changes the digest."""
+    """The anchored row removed and another put back under the same id."""
     mandate = await _create()
     suspended = await _suspend(mandate["mandate_id"])
     assert suspended.get("status") == "suspended", suspended
@@ -201,6 +200,58 @@ async def test_a_suspension_inserted_below_the_anchor_is_detected(
     )
     proof = await _proof(mandate["mandate_id"])
     assert proof["registry_timestamps"][0]["anchor_intact"] is False
+
+
+async def test_a_suspension_inserted_below_the_anchored_rowid_is_detected(
+    trusted: Path,  # noqa: F811
+    temp_db: Path,
+) -> None:
+    """A new row slipped in at a free rowid under the anchored last one (here 0)."""
+    mandate = await _create()
+    suspended = await _suspend(mandate["mandate_id"])
+    assert suspended.get("status") == "suspended", suspended
+    await _record(await _stamp())
+    row = _sql(temp_db, "SELECT * FROM mandate_suspensions")[0]
+    assert row[0] >= 1
+    _write(
+        temp_db,
+        "INSERT INTO mandate_suspensions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (0, row[1], "resume", "lifted earlier", row[4], None, None, None, None, None, row[10]),
+    )
+    proof = await _proof(mandate["mandate_id"])
+    assert proof["registry_timestamps"][0]["anchor_intact"] is False
+
+
+async def test_a_shortened_anchor_covers_only_what_it_lists(
+    trusted: Path,  # noqa: F811
+    temp_db: Path,
+) -> None:
+    """The limit written in docs/registry-timestamp-spec.md: the registry checks the rows
+    an anchor lists, not that it lists every row. An anchor whose suspension entries stop
+    at 0 is recorded, and a later change to the suspensions is not detected by it; the
+    Proof Pack shows what it covered."""
+    mandate = await _suspended_and_lifted_by_two()
+    prepared = await _prepare()
+    empty = {"last_rowid": 0, "rows": 0, "sha256": hashlib.sha256().hexdigest()}
+    for table in SUSPENSION_TABLES:
+        prepared["anchor"]["tables"][table] = dict(empty)
+    from amr.registry_timestamp import timestamp_request
+
+    request = timestamp_request(prepared["anchor"])
+    import asyncio
+
+    from tests.test_registry_timestamp import TRUSTED
+
+    response = await asyncio.to_thread(TRUSTED.respond, request, None)
+    recorded = json.loads(
+        await record_registry_timestamp(json.dumps(prepared["anchor"]), _b64(response))
+    )
+    assert recorded.get("status") == "recorded", recorded
+    _write(temp_db, "UPDATE mandate_suspensions SET reason = 'nothing happened'")
+    proof = await _proof(mandate["mandate_id"])
+    [stamp] = proof["registry_timestamps"]
+    assert stamp["anchor_intact"] is True
+    assert stamp["anchor"]["tables"]["mandate_suspensions"]["rows"] == 0
 
 
 # --- version 1 anchors keep their meaning -------------------------------------------

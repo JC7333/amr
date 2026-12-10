@@ -235,8 +235,10 @@ ANCHOR_COLUMNS: dict[int, dict[str, tuple[str, ...]]] = {
     2: ANCHOR_V2_COLUMNS,
 }
 
-# rowid, then the columns above, for the rows up to a given rowid, oldest first.
-_ANCHOR_V1_SQL: dict[str, str] = {
+# rowid, then the columns above, for the rows up to a given rowid, oldest first. One
+# query per table serves every version, as long as no version changes the columns of a
+# table an older version covers (a version that does needs a query of its own).
+_ANCHOR_SQL: dict[str, str] = {
     "mandates": (
         "SELECT rowid, id, principal_id, agent_id, scope, legal_basis_json, status, "
         "created_at, expires_at, parent_mandate_id, metadata_json, chain_hash, "
@@ -430,7 +432,7 @@ async def _table_digests(
     digests: dict[int, tuple[int, str]] = {}
     if not wanted:
         return digests
-    cursor = await db.execute(_ANCHOR_V1_SQL[table], (wanted[-1],))
+    cursor = await db.execute(_ANCHOR_SQL[table], (wanted[-1],))
     digest = hashlib.sha256()
     rows = 0
     pending = 0

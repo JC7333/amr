@@ -44,10 +44,13 @@ not detected by that timestamp.
 
 `prepare_registry_timestamp` builds version 2. A version 1 anchor already recorded keeps
 its meaning: `get_proof` re-checks it on the fourteen tables it covered, and says
-nothing from it about the suspensions. `record_registry_timestamp` refuses a version 1
-anchor (`anchor_invalid`, "prepare a new timestamp request"): it would be true, but a
-client could choose it to leave the suspensions out of a new timestamp. A request
-prepared before the upgrade and answered after it is prepared again.
+nothing from it about the suspensions (the record's `anchor.anchor_version` says which
+version it is). `record_registry_timestamp` records only the current version
+(`anchor_invalid`, "prepare a new timestamp request", for version 1); a request
+prepared before the upgrade and answered after it is prepared again. This does not stop
+a client from shortening a version 2 anchor (see Limits). An older AMR does not read a
+version 2 anchor: run back to it, it reports those records as malformed
+(`timestamps_intact: false`).
 
 For a table: take the rows with `rowid <= last_rowid`, in rowid order. For each row,
 `line = JSON([rowid, col1, col2, ...])`: separators `,` and `:` with no spaces; every
@@ -122,6 +125,14 @@ of timestamps (each timestamp still has its own response check and action count)
 ## Limits
 
 - Rows written after the last timestamp are not covered until the next one.
+- The anchor is given back by the client, and `record_registry_timestamp` checks that
+  the registry still holds the rows it lists, not that it lists every row: each table's
+  `last_rowid` may stop below its last row (rows are written between prepare and
+  record, so equality cannot be required). A client can therefore have the service date
+  an anchor that leaves out the last rows of a table, or a whole table (`last_rowid` 0),
+  suspensions included; the timestamp then covers what its anchor lists and nothing
+  more. The Proof Pack carries each anchor: read its `tables` to see what a timestamp
+  covers. Binding the anchor to what AMR prepared (a keyed nonce) is not done.
 - The Proof Pack carries the response and the anchor of every timestamp that covers the
   mandate: a registry stamped often gives an old mandate a larger Proof Pack.
 - AMR does not say whether a service is qualified under eIDAS: that is the operator's

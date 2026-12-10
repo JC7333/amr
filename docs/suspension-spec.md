@@ -129,7 +129,8 @@ of `revoke_mandate` (`principal_signature_required`, `principal_signature_incomp
 - A registry timestamp covers `mandate_suspensions` and
   `mandate_suspension_cosignatures` since anchor version 2 (10/12/2026). A timestamp
   recorded with a version 1 anchor does not cover them: a suspension changed after it
-  is not detected by that timestamp (see `docs/registry-timestamp-spec.md`).
+  is not detected by that timestamp, nor by a version 2 timestamp whose anchor stops
+  below those rows (see `docs/registry-timestamp-spec.md`, Limits).
 - A row deleted from `mandate_suspensions` lifts the suspension for every reader;
   `get_proof` then shows `suspensions_valid: false` (the event remains), and deleting a
   row of another mandate breaks the recomputed chain of the next one.

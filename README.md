@@ -1240,7 +1240,9 @@ dated before the anchor was computed (5 minutes of clock skew allowed), and the 
 still holds exactly the anchored rows. Only an anchor of the current version (2) is
 recorded: version 1 left out the suspensions, and a request prepared with it is prepared
 again (`anchor_invalid`); a version 1 timestamp already recorded is still re-checked on
-the tables it covered. Without `AMR_TIMESTAMP_TRUST_ROOTS_PATH`, nothing
+the tables it covered. The registry checks the rows an anchor lists, not that it lists
+every row: a timestamp covers what its anchor lists (shown in the Proof Pack), and an
+anchor may stop below a table's last row. Without `AMR_TIMESTAMP_TRUST_ROOTS_PATH`, nothing
 is accepted (`timestamp_trust_roots_missing`). Recorded timestamps are append-only and
 chained (SHA-256); one per anchor (`timestamp_already_recorded`).
 

@@ -83,7 +83,7 @@ def _reference_digest(temp_db: Path, table: str, last_rowid: int) -> tuple[int, 
     """The digest as the specification defines it, computed apart from AMR's code."""
     conn = sqlite3.connect(str(temp_db))
     try:
-        rows = conn.execute(rt._ANCHOR_V1_SQL[table], (last_rowid,)).fetchall()
+        rows = conn.execute(rt._ANCHOR_SQL[table], (last_rowid,)).fetchall()
     finally:
         conn.close()
     digest = hashlib.sha256()
@@ -128,7 +128,7 @@ async def test_the_prefix_digest_is_the_one_the_specification_defines() -> None:
     db = await get_db()
     try:
         together = await rt._table_digests(db, "action_logs", [2, 3])
-        cursor = await db.execute(rt._ANCHOR_V1_SQL["action_logs"], (3,))
+        cursor = await db.execute(rt._ANCHOR_SQL["action_logs"], (3,))
         lines = [
             json.dumps([rt._cell(v) for v in tuple(row)], separators=(",", ":"), ensure_ascii=True)
             for row in await cursor.fetchall()

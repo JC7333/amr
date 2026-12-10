@@ -173,7 +173,8 @@ async def prepare_registry_timestamp() -> str:
 
     For the operator of the registry (profile principal). Computes an anchor of the
     registry as it is now: for each append-only table (mandates, action log, tokens,
-    revocations, contests, receipts, keys and the others), how many rows it holds and a
+    revocations, suspensions, contests, receipts, keys and the others), how many rows it
+    holds and a
     SHA-256 over them. Returns the anchor and an RFC 3161 time-stamp request whose
     message imprint is the anchor's SHA-256. Nothing is recorded and nothing is sent:
     send the request yourself to the time-stamping service you chose (HTTP POST,
