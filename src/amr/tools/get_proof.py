@@ -684,7 +684,10 @@ async def get_proof(
             chain_integrity also gains timestamps_intact (null when no timestamp
             covers the mandate and the timestamp chain is whole; false when an
             anchor no longer matches, a signature no longer verifies or the
-            timestamp chain of the registry is broken)
+            timestamp chain of the registry is broken). A timestamp covers only the
+            tables and rows its anchor lists: an anchor of version 1 does not cover
+            the suspensions, and an anchor may stop below a table's last row (see
+            docs/registry-timestamp-spec.md, Limits)
           - compliance_notes: dict with ai_act_art26 and retention notes
         On error: {"error": "..."}.
     """

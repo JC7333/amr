@@ -173,7 +173,8 @@ async def prepare_registry_timestamp() -> str:
 
     For the operator of the registry (profile principal). Computes an anchor of the
     registry as it is now: for each append-only table (mandates, action log, tokens,
-    revocations, contests, receipts, keys and the others), how many rows it holds and a
+    revocations, suspensions, contests, receipts, keys and the others), how many rows it
+    holds and a
     SHA-256 over them. Returns the anchor and an RFC 3161 time-stamp request whose
     message imprint is the anchor's SHA-256. Nothing is recorded and nothing is sent:
     send the request yourself to the time-stamping service you chose (HTTP POST,
@@ -251,7 +252,7 @@ async def record_registry_timestamp(anchor_json: str, timestamp_response: str) -
             first = exc.errors()[0]
             return _error("invalid_input", f"Invalid input: {first['msg']}", validation_field(exc))
         try:
-            anchor = check_anchor_shape(json.loads(req.anchor_json))
+            anchor = check_anchor_shape(json.loads(req.anchor_json), current_only=True)
         except ValueError:
             return _error("anchor_invalid", "anchor_json is not JSON", "anchor_json")
         roots = load_timestamp_trust_roots(settings.timestamp_trust_roots_path)

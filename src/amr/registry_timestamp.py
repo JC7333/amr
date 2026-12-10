@@ -43,7 +43,7 @@ from pyhanko_certvalidator import ValidationContext
 # pyhanko_certvalidator logs every path it fails to build; a refusal says it already.
 logging.getLogger("pyhanko_certvalidator").setLevel(logging.CRITICAL)
 
-ANCHOR_VERSION = 1
+ANCHOR_VERSION = 2
 
 # A response whose date is earlier than the anchor by more than this is refused: the
 # service cannot have dated a registry state before it was computed (clock skew allowed).
@@ -201,8 +201,44 @@ ANCHOR_V1_COLUMNS: dict[str, tuple[str, ...]] = {
     ),
 }
 
-# rowid, then the columns above, for the rows up to a given rowid, oldest first.
-_ANCHOR_V1_SQL: dict[str, str] = {
+# Version 2 (10/12/2026): version 1 plus the suspensions and their second signatures
+# (schema v15 and v16), which version 1 left out. prepare_registry_timestamp builds
+# version 2; an anchor of version 1 already recorded is still re-checked on its tables.
+ANCHOR_V2_COLUMNS: dict[str, tuple[str, ...]] = {
+    **ANCHOR_V1_COLUMNS,
+    "mandate_suspensions": (
+        "id",
+        "mandate_id",
+        "action",
+        "reason",
+        "recorded_at",
+        "key_id",
+        "public_key",
+        "signature",
+        "signed_at",
+        "signed_payload",
+        "chain_hash",
+    ),
+    "mandate_suspension_cosignatures": (
+        "suspension_id",
+        "key_id",
+        "public_key",
+        "signature",
+        "signed_at",
+        "signed_payload",
+    ),
+}
+
+# The tables (and columns) each anchor version covers.
+ANCHOR_COLUMNS: dict[int, dict[str, tuple[str, ...]]] = {
+    1: ANCHOR_V1_COLUMNS,
+    2: ANCHOR_V2_COLUMNS,
+}
+
+# rowid, then the columns above, for the rows up to a given rowid, oldest first. One
+# query per table serves every version, as long as no version changes the columns of a
+# table an older version covers (a version that does needs a query of its own).
+_ANCHOR_SQL: dict[str, str] = {
     "mandates": (
         "SELECT rowid, id, principal_id, agent_id, scope, legal_basis_json, status, "
         "created_at, expires_at, parent_mandate_id, metadata_json, chain_hash, "
@@ -272,6 +308,16 @@ _ANCHOR_V1_SQL: dict[str, str] = {
         "refusal_reason, received_content_sha256, recorded_at, chain_hash FROM "
         "action_receipts WHERE rowid <= ? ORDER BY rowid ASC"
     ),
+    "mandate_suspensions": (
+        "SELECT rowid, id, mandate_id, action, reason, recorded_at, key_id, public_key, "
+        "signature, signed_at, signed_payload, chain_hash FROM mandate_suspensions "
+        "WHERE rowid <= ? ORDER BY rowid ASC"
+    ),
+    "mandate_suspension_cosignatures": (
+        "SELECT rowid, suspension_id, key_id, public_key, signature, signed_at, "
+        "signed_payload FROM mandate_suspension_cosignatures WHERE rowid <= ? ORDER BY "
+        "rowid ASC"
+    ),
 }
 
 _LAST_ROWID_SQL: dict[str, str] = {
@@ -291,6 +337,10 @@ _LAST_ROWID_SQL: dict[str, str] = {
     "action_log_tokens": "SELECT COALESCE(MAX(rowid), 0) AS last FROM action_log_tokens",
     "token_validations": "SELECT COALESCE(MAX(rowid), 0) AS last FROM token_validations",
     "action_receipts": "SELECT COALESCE(MAX(rowid), 0) AS last FROM action_receipts",
+    "mandate_suspensions": "SELECT COALESCE(MAX(rowid), 0) AS last FROM mandate_suspensions",
+    "mandate_suspension_cosignatures": (
+        "SELECT COALESCE(MAX(rowid), 0) AS last FROM mandate_suspension_cosignatures"
+    ),
 }
 
 
@@ -382,7 +432,7 @@ async def _table_digests(
     digests: dict[int, tuple[int, str]] = {}
     if not wanted:
         return digests
-    cursor = await db.execute(_ANCHOR_V1_SQL[table], (wanted[-1],))
+    cursor = await db.execute(_ANCHOR_SQL[table], (wanted[-1],))
     digest = hashlib.sha256()
     rows = 0
     pending = 0
@@ -402,7 +452,7 @@ async def _table_digests(
 async def compute_anchor(db: aiosqlite.Connection, now: datetime) -> dict[str, Any]:
     """The anchor of the registry as it is now, with a fresh nonce."""
     tables: dict[str, Any] = {}
-    for table in ANCHOR_V1_COLUMNS:
+    for table in ANCHOR_COLUMNS[ANCHOR_VERSION]:
         cursor = await db.execute(_LAST_ROWID_SQL[table])
         last_rowid = int((await cursor.fetchone())["last"])
         rows, digest = await _table_digest(db, table, last_rowid)
@@ -417,8 +467,12 @@ async def compute_anchor(db: aiosqlite.Connection, now: datetime) -> dict[str, A
     }
 
 
-def check_anchor_shape(anchor: Any) -> dict[str, Any]:
-    """Validate an anchor given back by a client; raise TimestampError if malformed."""
+def check_anchor_shape(anchor: Any, *, current_only: bool = False) -> dict[str, Any]:
+    """Validate an anchor; raise TimestampError if malformed.
+
+    Any known version is accepted for an anchor read back from the registry. With
+    current_only (an anchor given back by a client to be recorded), only the version
+    prepare_registry_timestamp builds now: an older one covers fewer tables."""
     if not isinstance(anchor, dict) or set(anchor) != {
         "anchor_version",
         "computed_at",
@@ -426,8 +480,16 @@ def check_anchor_shape(anchor: Any) -> dict[str, Any]:
         "tables",
     }:
         raise TimestampError("anchor_invalid", "the anchor is not one AMR prepared", "anchor")
-    if anchor["anchor_version"] != ANCHOR_VERSION or type(anchor["anchor_version"]) is not int:
+    version = anchor["anchor_version"]
+    if type(version) is not int or version not in ANCHOR_COLUMNS:
         raise TimestampError("anchor_invalid", "unknown anchor version", "anchor")
+    if current_only and version != ANCHOR_VERSION:
+        raise TimestampError(
+            "anchor_invalid",
+            f"anchor version {version} covers fewer tables than version {ANCHOR_VERSION}: "
+            "prepare a new timestamp request",
+            "anchor",
+        )
     nonce = anchor["nonce"]
     if type(nonce) is not int or not 0 <= nonce < 2**63:
         raise TimestampError("anchor_invalid", "the anchor nonce is invalid", "anchor")
@@ -438,7 +500,7 @@ def check_anchor_shape(anchor: Any) -> dict[str, Any]:
     if computed_at.tzinfo is None:
         raise TimestampError("anchor_invalid", "computed_at has no time zone", "anchor")
     tables = anchor["tables"]
-    if not isinstance(tables, dict) or set(tables) != set(ANCHOR_V1_COLUMNS):
+    if not isinstance(tables, dict) or set(tables) != set(ANCHOR_COLUMNS[version]):
         raise TimestampError("anchor_invalid", "the anchor does not list every table", "anchor")
     for entry in tables.values():
         if (
@@ -467,9 +529,17 @@ async def anchors_intact(db: aiosqlite.Connection, anchors: list[dict[str, Any]]
     if not anchors:
         return []
     computed: dict[str, dict[int, tuple[int, str]]] = {}
-    for table in ANCHOR_V1_COLUMNS:
+    # Every table of the newest version; an anchor of an older version adds no rowid
+    # for a table it does not cover, and is checked on its own tables only.
+    for table in ANCHOR_COLUMNS[ANCHOR_VERSION]:
         computed[table] = await _table_digests(
-            db, table, [anchor["tables"][table]["last_rowid"] for anchor in anchors]
+            db,
+            table,
+            [
+                anchor["tables"][table]["last_rowid"]
+                for anchor in anchors
+                if table in anchor["tables"]
+            ],
         )
     return [
         all(
