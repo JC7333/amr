@@ -29,7 +29,13 @@ from pyhanko_certvalidator.registry import SimpleCertificateStore
 
 from amr.config import settings
 from amr.crypto.chain import compute_hash
-from amr.registry_timestamp import ANCHOR_V1_COLUMNS, anchor_sha256, canonical
+from amr.registry_timestamp import (
+    ANCHOR_COLUMNS,
+    ANCHOR_V1_COLUMNS,
+    ANCHOR_VERSION,
+    anchor_sha256,
+    canonical,
+)
 from amr.server import TOOL_PROFILES
 from amr.tools.create_mandate import create_mandate
 from amr.tools.get_proof import get_proof
@@ -183,7 +189,8 @@ async def test_the_request_dates_the_sha256_of_the_anchor_with_its_nonce() -> No
 async def test_the_anchor_covers_every_append_only_table_and_counts_rows() -> None:
     await _registry()
     anchor = (await _prepare())["anchor"]
-    assert set(anchor["tables"]) == set(ANCHOR_V1_COLUMNS)
+    assert anchor["anchor_version"] == ANCHOR_VERSION
+    assert set(anchor["tables"]) == set(ANCHOR_COLUMNS[ANCHOR_VERSION])
     assert anchor["tables"]["mandates"]["rows"] == 1
     assert anchor["tables"]["action_logs"]["rows"] == 1
     assert anchor["tables"]["issued_tokens"]["rows"] == 0

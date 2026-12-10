@@ -251,7 +251,7 @@ async def record_registry_timestamp(anchor_json: str, timestamp_response: str) -
             first = exc.errors()[0]
             return _error("invalid_input", f"Invalid input: {first['msg']}", validation_field(exc))
         try:
-            anchor = check_anchor_shape(json.loads(req.anchor_json))
+            anchor = check_anchor_shape(json.loads(req.anchor_json), current_only=True)
         except ValueError:
             return _error("anchor_invalid", "anchor_json is not JSON", "anchor_json")
         roots = load_timestamp_trust_roots(settings.timestamp_trust_roots_path)

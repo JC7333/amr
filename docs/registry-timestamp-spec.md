@@ -22,20 +22,32 @@ in. The operator sends the request with their own tools (for example
 `curl -H "Content-Type: application/timestamp-query" --data-binary @req.tsq <url>`) and
 gives the response back. Only a SHA-256 digest leaves the registry.
 
-## Anchor (version 1)
+## Anchor (version 2)
 
 ```json
-{"anchor_version": 1,
+{"anchor_version": 2,
  "computed_at": "<ISO 8601, UTC>",
  "nonce": <random integer, 0 <= n < 2^63>,
  "tables": {"<table>": {"last_rowid": <int>, "rows": <int>, "sha256": "<hex>"}, ...}}
 ```
 
-Tables, each with a fixed list of columns (`ANCHOR_V1_COLUMNS` in
-`src/amr/registry_timestamp.py`): `mandates`, `action_logs`, `mandate_events`,
-`mandate_revocations`, `issued_tokens`, `principal_keys`, `issued_attestations`,
-`token_amounts`, `action_contests`, `principal_key_domain_proofs`,
-`mandate_pdf_signatures`, `action_log_tokens`, `token_validations`, `action_receipts`.
+Tables, each with a fixed list of columns (`ANCHOR_COLUMNS` in
+`src/amr/registry_timestamp.py`). Version 1: `mandates`, `action_logs`,
+`mandate_events`, `mandate_revocations`, `issued_tokens`, `principal_keys`,
+`issued_attestations`, `token_amounts`, `action_contests`,
+`principal_key_domain_proofs`, `mandate_pdf_signatures`, `action_log_tokens`,
+`token_validations`, `action_receipts` (`ANCHOR_V1_COLUMNS`). Version 2 (since
+10/12/2026): the same tables with the same columns, plus `mandate_suspensions` and
+`mandate_suspension_cosignatures` (`ANCHOR_V2_COLUMNS`), which version 1 left out: a
+suspension, or the lifting of one by two keys, changed after a version 1 timestamp was
+not detected by that timestamp.
+
+`prepare_registry_timestamp` builds version 2. A version 1 anchor already recorded keeps
+its meaning: `get_proof` re-checks it on the fourteen tables it covered, and says
+nothing from it about the suspensions. `record_registry_timestamp` refuses a version 1
+anchor (`anchor_invalid`, "prepare a new timestamp request"): it would be true, but a
+client could choose it to leave the suspensions out of a new timestamp. A request
+prepared before the upgrade and answered after it is prepared again.
 
 For a table: take the rows with `rowid <= last_rowid`, in rowid order. For each row,
 `line = JSON([rowid, col1, col2, ...])`: separators `,` and `:` with no spaces; every
@@ -46,7 +58,7 @@ BLOB as `{"hex":"<lowercase hex>"}`.
 lines. The anchor's digest is SHA-256 of the anchor as canonical JSON (sorted keys,
 separators `,` and `:`, UTF-8). All tables are read in one transaction.
 
-A later schema that adds a column keeps the version 1 list, so an old anchor is
+A later schema that adds a column keeps the lists of each version, so an old anchor is
 re-checked on the columns it covered.
 
 ## Request
@@ -60,7 +72,8 @@ base64.
 `record_registry_timestamp(anchor_json, timestamp_response)` records the response only
 if, in this order:
 
-1. the anchor has exactly the version 1 shape (`anchor_invalid` otherwise);
+1. the anchor has exactly the shape of the current version, 2 (`anchor_invalid`
+   otherwise, a version 1 anchor included);
 2. `AMR_TIMESTAMP_TRUST_ROOTS_PATH` names a readable PEM file
    (`timestamp_trust_roots_missing`);
 3. the response is a `TimeStampResp` with status `granted` or `granted_with_mods`

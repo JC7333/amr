@@ -1216,13 +1216,13 @@ then give `base64(resp.tsr)` and the anchor, unchanged, to `record_registry_time
 
 `prepare_registry_timestamp()` takes no parameter and records nothing. It computes an
 anchor: for each append-only table (mandates, action log, tokens, revocations,
-contests, receipts, keys, attestations and the others), the number of rows, the last
+suspensions, contests, receipts, keys, attestations and the others), the number of rows, the last
 rowid and a SHA-256 over every column of those rows; plus the date and a random nonce.
 The request's message imprint is the SHA-256 of that anchor (canonical JSON). Only that
 digest leaves the registry, never its content.
 
 ```json
-{"anchor": {"anchor_version": 1, "computed_at": "...", "nonce": 6151893374225806343,
+{"anchor": {"anchor_version": 2, "computed_at": "...", "nonce": 6151893374225806343,
             "tables": {"mandates": {"last_rowid": 3, "rows": 3, "sha256": "..."}, "...": {}}},
  "anchor_sha256": "...", "timestamp_request": "MDkCAQEw...",
  "content_type": "application/timestamp-query", "rows_anchored": {"mandates": 3, "...": 0}}
@@ -1237,7 +1237,10 @@ The response is recorded only if it is granted, dates this anchor's SHA-256 with
 anchor's nonce, is signed by a service whose certificate chains to a root of
 `AMR_TIMESTAMP_TRUST_ROOTS_PATH` (a PEM file you choose) at the date it gives, is not
 dated before the anchor was computed (5 minutes of clock skew allowed), and the registry
-still holds exactly the anchored rows. Without `AMR_TIMESTAMP_TRUST_ROOTS_PATH`, nothing
+still holds exactly the anchored rows. Only an anchor of the current version (2) is
+recorded: version 1 left out the suspensions, and a request prepared with it is prepared
+again (`anchor_invalid`); a version 1 timestamp already recorded is still re-checked on
+the tables it covered. Without `AMR_TIMESTAMP_TRUST_ROOTS_PATH`, nothing
 is accepted (`timestamp_trust_roots_missing`). Recorded timestamps are append-only and
 chained (SHA-256); one per anchor (`timestamp_already_recorded`).
 

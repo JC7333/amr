@@ -126,8 +126,10 @@ of `revoke_mandate` (`principal_signature_required`, `principal_signature_incomp
 - `get_proof` and the insurer dossier show who lifted a suspension; the public registry
   export shows the status only (active again) and the option in the perimeter, not the
   history.
-- The anchor of a registry timestamp (`prepare_registry_timestamp`, anchor format v1)
-  does not cover `mandate_suspensions` nor `mandate_suspension_cosignatures`.
+- A registry timestamp covers `mandate_suspensions` and
+  `mandate_suspension_cosignatures` since anchor version 2 (10/12/2026). A timestamp
+  recorded with a version 1 anchor does not cover them: a suspension changed after it
+  is not detected by that timestamp (see `docs/registry-timestamp-spec.md`).
 - A row deleted from `mandate_suspensions` lifts the suspension for every reader;
   `get_proof` then shows `suspensions_valid: false` (the event remains), and deleting a
   row of another mandate breaks the recomputed chain of the next one.
