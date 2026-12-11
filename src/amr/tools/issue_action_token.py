@@ -14,8 +14,10 @@ from cryptography.hazmat.primitives import serialization
 from pydantic import ValidationError
 
 from amr.config import settings
+from amr.crypto.agent_key import cnf_claim
 from amr.crypto.signing import ensure_signing_key_exists, get_key_id, load_signing_key
 from amr.db.engine import (
+    get_agent_key,
     get_db,
     get_period_spend,
     init_db,
@@ -96,6 +98,10 @@ async def issue_action_token(
     are sealed into the token as amr_risk_classes. When one of them sets
     registry_check, the token carries amr_registry_check: true, and the receiver
     must re-check it with check_action_token at the moment of acting.
+    When the mandate names its agent's public key (metadata agent_public_key), the
+    token carries it in a cnf claim (RFC 7800, JWK of type OKP): it is then bound to
+    that agent, and check_action_token refuses it unless the agent signs the
+    receiver's challenge with the matching private key.
     When a perimeter of the chain lists action_type in validation_actions, the action
     metadata must carry validated_by and validated_content_sha256 (else action_out_of_scope
     with detail validation_required or validation_invalid); the token then carries
@@ -356,6 +362,10 @@ async def issue_action_token(
             claims["amr_risk_classes"] = sorted(risk_classes)
         if registry_check:
             claims["amr_registry_check"] = True
+        # A mandate that names its agent's key binds the token to it (RFC 7800).
+        agent_public_key = await get_agent_key(db, str(req.mandate_id))
+        if agent_public_key is not None:
+            claims["cnf"] = cnf_claim(agent_public_key)
         if validation_required:
             # Checked above by Perimeter.check_action for the link that requires it.
             claims["amr_validation_required"] = True

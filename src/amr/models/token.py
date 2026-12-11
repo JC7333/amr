@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
+from amr.crypto.agent_key import CHALLENGE_PATTERN
+
 
 class IssueTokenRequest(BaseModel):
     """Input for issuing an action token. Strictly validated."""
@@ -34,6 +36,14 @@ class CheckTokenRequest(BaseModel):
     audience: str = Field(..., min_length=1, max_length=500)
     expected_action_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     max_token_age_seconds: int | None = Field(default=None, ge=1, le=86400, strict=True)
+    agent_challenge: str | None = Field(default=None, pattern=CHALLENGE_PATTERN)
+    agent_proof: str | None = Field(default=None, min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def _challenge_and_proof_together(self) -> "CheckTokenRequest":
+        if (self.agent_challenge is None) != (self.agent_proof is None):
+            raise ValueError("agent_challenge and agent_proof must be given together")
+        return self
 
 
 class RecordReceiptRequest(BaseModel):

@@ -21,6 +21,7 @@ from amr.crypto.principal import (
     verify,
 )
 from amr.db.engine import (
+    get_agent_key,
     get_db,
     get_principal_key,
     get_principal_key_domain_proof,
@@ -596,7 +597,8 @@ async def get_proof(
             ({signature, signed_at, key_id, public_key, key_proof_signature, payload,
             algorithm} or null), organ_decision (the decision of the body that
             authorized the agent, or null), supporting_documents (the pieces behind
-            the authorization as the principal declared them, or null), status
+            the authorization as the principal declared them, or null),
+            agent_public_key (the agent key its tokens are bound to, or null), status
             ("revoked" once revoke_mandate ran, whatever the stored status, which
             stays in stored_status) and revocation
             ({revoked_at, reason, principal_signature, chain_hash} or null); status is
@@ -753,6 +755,7 @@ async def get_proof(
             "supporting_documents": recorded_supporting_documents(
                 mandate_row["metadata_json"]
             ),
+            "agent_public_key": await get_agent_key(db, mandate_row["id"]),
             "chain_hash": mandate_row["chain_hash"],
         }
 
