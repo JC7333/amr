@@ -9,6 +9,7 @@ from uuid import UUID
 import aiosqlite
 
 from amr.config import settings
+from amr.crypto.agent_key import recorded_agent_key_intact
 from amr.crypto.chain import compute_hash, verify_chain
 from amr.crypto.principal import (
     KEY_REGISTRATION_CONTEXT,
@@ -598,7 +599,9 @@ async def get_proof(
             algorithm} or null), organ_decision (the decision of the body that
             authorized the agent, or null), supporting_documents (the pieces behind
             the authorization as the principal declared them, or null),
-            agent_public_key (the agent key its tokens are bound to, or null), status
+            agent_public_key (the agent key its tokens are bound to, or null),
+            agent_key_intact (false when that record and the key in the metadata
+            differ, one missing; null when neither names a key), status
             ("revoked" once revoke_mandate ran, whatever the stored status, which
             stays in stored_status) and revocation
             ({revoked_at, reason, principal_signature, chain_hash} or null); status is
@@ -734,6 +737,10 @@ async def get_proof(
                 }
             )
 
+        # The record that binds tokens must match the key sealed with the mandate.
+        agent_key = await get_agent_key(db, mandate_row["id"])
+        agent_key_intact = recorded_agent_key_intact(mandate_row["metadata_json"], agent_key)
+
         mandate_dict = {
             "id": mandate_row["id"],
             "principal_id": mandate_row["principal_id"],
@@ -755,7 +762,8 @@ async def get_proof(
             "supporting_documents": recorded_supporting_documents(
                 mandate_row["metadata_json"]
             ),
-            "agent_public_key": await get_agent_key(db, mandate_row["id"]),
+            "agent_public_key": agent_key,
+            "agent_key_intact": agent_key_intact,
             "chain_hash": mandate_row["chain_hash"],
         }
 

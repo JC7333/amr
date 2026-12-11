@@ -8,16 +8,19 @@ agent to prove it holds the private key: the receiver sends a fresh challenge, t
 signs it with this module's payload, and the receiver passes both to the check.
 
 The key travels in the mandate metadata under the reserved key ``agent_public_key`` (32
-raw Ed25519 bytes, base64url without padding), so a principal signature covers it. The
+raw Ed25519 bytes, base64url without padding), so a principal signature, when the
+mandate has one, covers it; the chain hash seals its canonical form. The
 registry also records it in the append-only table ``mandate_agent_keys``; only that
 record binds tokens, so a mandate created before this feature, whatever its metadata,
 keeps issuing the same tokens as before. Mandates without the key keep their exact hash.
+A key-bound mandate cannot be delegated (agent_key_delegation_unsupported): nothing yet
+proves that the key holder, rather than someone with the agent's connection, asks.
 
 What it does not do: prove who wrote or runs the agent, or what the agent does once the
 check has passed. The registry never holds the agent's private key.
 """
 
-import hashlib
+import json
 from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric import ed25519
@@ -76,10 +79,21 @@ def cnf_claim(public_key: str) -> dict[str, Any]:
     return {"jwk": {"crv": "Ed25519", "kty": "OKP", "x": public_key}}
 
 
-def thumbprint(public_key: str) -> str:
-    """RFC 7638 JWK thumbprint (SHA-256, base64url) of an agent key."""
-    jwk = canonical_json({"crv": "Ed25519", "kty": "OKP", "x": public_key})
-    return b64url_encode(hashlib.sha256(jwk).digest())
+def recorded_agent_key_intact(metadata_json: str, recorded_key: str | None) -> bool | None:
+    """Whether the binding record matches the key in a stored mandate's metadata.
+
+    None when neither names a key. False when they differ or one is missing: the record
+    was added, changed or deleted after creation. A mandate created before the key was
+    reserved, with a valid key as free metadata and so no record, also reads False.
+    """
+    try:
+        metadata = json.loads(metadata_json)
+        sealed = agent_key_from_metadata(metadata) if isinstance(metadata, dict) else None
+    except (AgentKeyError, ValueError, TypeError):
+        sealed = None
+    if sealed is None and recorded_key is None:
+        return None
+    return sealed == recorded_key
 
 
 def agent_proof_payload(jti: str, audience: str, challenge: str) -> bytes:

@@ -17,7 +17,6 @@ from amr.crypto.agent_key import (
     cnf_claim,
     public_key_of,
     sign_agent_proof,
-    thumbprint,
     verify_agent_proof,
 )
 from amr.crypto.chain import compute_hash
@@ -183,8 +182,36 @@ async def test_a_bad_key_is_refused_and_nothing_is_written(temp_db: Path, bad: s
     assert _sql(temp_db, "SELECT COUNT(*) FROM mandates") == [(0,)]
 
 
-async def test_a_sub_mandate_can_name_its_own_agent_key() -> None:
+async def test_a_key_bound_mandate_cannot_be_delegated(temp_db: Path) -> None:
+    # Whoever holds the agent's connection could otherwise pass the mandate on without
+    # the key, to another agent or to the same agent name, and get unbound tokens.
     root = await _mandate(delegation_allowed=True, allowed_actions=["invoice.*", "agent.create"])
+    for agent_id, metadata in [
+        (HELPER, {}),
+        (AGENT, {}),
+        (HELPER, {AGENT_KEY_METADATA_KEY: public_key_of(OTHER_KEY)}),
+    ]:
+        child = json.loads(
+            await create_mandate(
+                principal_id=AGENT,
+                agent_id=agent_id,
+                scope="Pay invoices",
+                legal_basis_regulation="Service contract",
+                legal_basis_article="Clause 4",
+                duration_hours=12.0,
+                parent_mandate_id=root["mandate_id"],
+                allowed_actions=["invoice.pay"],
+                metadata=metadata,
+            )
+        )
+        assert child["code"] == "agent_key_delegation_unsupported", child
+    assert _sql(temp_db, "SELECT COUNT(*) FROM mandates") == [(1,)]
+
+
+async def test_a_sub_mandate_under_an_unbound_mandate_may_name_a_key() -> None:
+    root = await _mandate(
+        key=None, delegation_allowed=True, allowed_actions=["invoice.*", "agent.create"]
+    )
     child = json.loads(
         await create_mandate(
             principal_id=AGENT,
@@ -201,10 +228,32 @@ async def test_a_sub_mandate_can_name_its_own_agent_key() -> None:
     assert child.get("status") == "created", child
     token = await _token(child["mandate_id"], agent_id=HELPER)
     assert _claims(token)["cnf"] == cnf_claim(public_key_of(OTHER_KEY))
-    jti = _claims(token)["jti"]
-    proof = sign_agent_proof(OTHER_KEY, jti, AUDIENCE, CHALLENGE)
+    proof = sign_agent_proof(OTHER_KEY, _claims(token)["jti"], AUDIENCE, CHALLENGE)
     result = await _check(token["token"], agent_challenge=CHALLENGE, agent_proof=proof)
     assert result["valid"] is True and result["agent_key_bound"] is True, result
+
+
+async def test_a_sub_mandate_written_around_the_rule_is_refused_at_check(
+    temp_db: Path,
+) -> None:
+    root = await _mandate(delegation_allowed=True, allowed_actions=["invoice.*", "agent.create"])
+    child_id = str(uuid4())
+    await insert_mandate_directly(
+        temp_db,
+        child_id,
+        principal_id=AGENT,
+        agent_id=HELPER,
+        parent_mandate_id=root["mandate_id"],
+        hours_until_expiry=12.0,
+        perimeter_json=_sql(
+            temp_db, "SELECT perimeter_json FROM mandates WHERE id = ?", (root["mandate_id"],)
+        )[0][0],
+    )
+    token = await _token(child_id, agent_id=HELPER)
+    result = await _check(token["token"])
+    assert result["valid"] is False, result
+    assert result["reason"] == "agent_key_delegation_unsupported", result
+    assert result["refused_by"] == root["mandate_id"]
 
 
 async def test_the_proof_pack_shows_the_agent_key() -> None:
@@ -212,7 +261,19 @@ async def test_the_proof_pack_shows_the_agent_key() -> None:
     free = await _mandate(key=None)
     pack = json.loads(await get_proof(bound["mandate_id"]))
     assert pack["mandate"]["agent_public_key"] == public_key_of(AGENT_KEY)
-    assert json.loads(await get_proof(free["mandate_id"]))["mandate"]["agent_public_key"] is None
+    assert pack["mandate"]["agent_key_intact"] is True
+    free_pack = json.loads(await get_proof(free["mandate_id"]))["mandate"]
+    assert free_pack["agent_public_key"] is None and free_pack["agent_key_intact"] is None
+
+
+async def test_the_proof_pack_flags_a_deleted_or_changed_binding(temp_db: Path) -> None:
+    bound = await _mandate()
+    _sql(temp_db, "UPDATE mandate_agent_keys SET public_key = ?", (public_key_of(OTHER_KEY),))
+    pack = json.loads(await get_proof(bound["mandate_id"]))["mandate"]
+    assert pack["agent_key_intact"] is False
+    _sql(temp_db, "DELETE FROM mandate_agent_keys")
+    pack = json.loads(await get_proof(bound["mandate_id"]))["mandate"]
+    assert pack["agent_public_key"] is None and pack["agent_key_intact"] is False
 
 
 async def test_schema_version_17_is_recorded(temp_db: Path) -> None:
@@ -365,9 +426,3 @@ def test_sign_and_verify_round_trip() -> None:
     assert verify_agent_proof(key, "j", "a", CHALLENGE + "x", proof) is False
     assert verify_agent_proof("bad", "j", "a", CHALLENGE, proof) is False
     assert verify_agent_proof(key, "j", "a", CHALLENGE, "bad!") is False
-
-
-def test_thumbprint_matches_rfc_8037_example() -> None:
-    # RFC 8037, appendix A.3: the JWK thumbprint of the example Ed25519 key.
-    x = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
-    assert thumbprint(x) == "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k"

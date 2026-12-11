@@ -283,11 +283,17 @@ Without it, an action token is a bearer token: whoever holds it can present it. 
 mandate may name the public key of the agent it authorizes: the principal puts the 32
 raw Ed25519 bytes, base64url without padding, in the mandate metadata under the
 reserved key `agent_public_key`. Because it is metadata, a principal signature covers
-it. `create_mandate` refuses a malformed key or a key of small order
+it when the mandate is signed; the chain hash seals its canonical form either way.
+`create_mandate` refuses a malformed key or a key of small order
 (`agent_public_key_invalid`), seals the canonical key into the mandate's chain hash
 (`hash_data["agent_public_key"]`, added only when present, so other mandates keep their
 exact hash) and records it in the append-only table `mandate_agent_keys` (schema v17,
-same transaction as the mandate). A sub-mandate may name its own agent's key.
+same transaction as the mandate). A sub-mandate under a mandate without a key may name
+its own agent's key. A mandate bound to a key cannot be delegated:
+`create_mandate` refuses any sub-mandate below it (`agent_key_delegation_unsupported`),
+because nothing yet proves that the key holder, rather than someone with the agent's
+registry connection, asks; `check_action_token` refuses, with the same reason and
+`refused_by`, a token whose chain has a key-bound mandate above its own.
 
 Only that record binds tokens. A mandate created before v1.6 whose free metadata
 happens to carry `agent_public_key` has no record and keeps issuing bearer tokens, as
@@ -312,16 +318,29 @@ key, jti, audience and challenge, `agent_proof_invalid`. A valid answer says
 is not checked. Challenge and proof go together (`invalid_input` otherwise). A
 consumer that verifies offline checks the same proof against the `cnf` key of the
 signed token (`verify_agent_proof`). `get_proof` shows the key as
-`mandate.agent_public_key`.
+`mandate.agent_public_key`, and `mandate.agent_key_intact`: `false` when the binding
+record and the key in the metadata differ or one is missing (a record added, changed or
+deleted afterwards, which would make tokens bearer again), `null` when neither names a
+key. A mandate created before v1.6 with a valid key as free metadata also reads `false`.
+
+The agent signs a proof only for its own token (`jti`) and only when `aud` names the
+receiver it is actually talking to; otherwise a thief who presents a stolen token could
+relay the real receiver's challenge and use the agent as a signing oracle.
 
 Limits. The binding proves that whoever presents the token holds the private key the
 mandate names, at the moment of the check; it does not prove who wrote or runs the
 agent, nor what it does afterwards. The registry never holds the agent's private key:
 if it leaks, the principal revokes the mandate. The receiver chooses the challenge and
 must never accept one twice: the registry keeps no list of challenges. `log_action`
-and `record_action_receipt` do not ask for the proof. The registry timestamp anchor
-does not cover `mandate_agent_keys`; the key is also in the mandate's metadata and
-chain hash, which it covers.
+and `record_action_receipt` do not ask for the proof. Mandate attestations
+(`issue_mandate_attestation`) carry no `cnf` and stay bearer documents. A consumer that
+verifies offline with a version that ignores `cnf` accepts a bound token as a bearer
+token. The registry timestamp anchor does not cover `mandate_agent_keys`; the key is
+also in the mandate's metadata, which it covers, and `agent_key_intact` compares both.
+
+Since v1.6 `agent_public_key` is a reserved metadata key: a new mandate whose metadata
+uses it for anything other than a valid key is refused (`agent_public_key_invalid`).
+Stored mandates are not changed.
 
 Downgrade: an AMR version before v1.6 reads `agent_public_key` as free metadata. It
 issues tokens without `cnf` and its `check_action_token` asks for no proof: rolling back

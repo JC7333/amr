@@ -20,7 +20,13 @@ from amr.crypto.principal import (
     parse_signed_at,
     verify,
 )
-from amr.db.engine import get_db, get_last_mandate_hash, get_principal_key, init_db
+from amr.db.engine import (
+    get_agent_key,
+    get_db,
+    get_last_mandate_hash,
+    get_principal_key,
+    init_db,
+)
 from amr.delegation import load_ancestors
 from amr.models.mandate import LegalBasis, MandateCreate
 from amr.models.organ_decision import OrganDecisionError, organ_decision_from_metadata
@@ -199,6 +205,15 @@ async def _check_parent(
         raise PerimeterError(
             refusal.reason, f"delegation chain broken at mandate '{refusal.refused_by}'"
         )
+    # A mandate bound to its agent's key cannot be delegated yet: the registry cannot
+    # tell whether the key holder or someone else with the agent's connection asks.
+    for ancestor in ancestors:
+        if await get_agent_key(db, ancestor["id"]) is not None:
+            raise PerimeterError(
+                "agent_key_delegation_unsupported",
+                f"mandate '{ancestor['id']}' is bound to its agent's key; a sub-mandate "
+                "below it is not supported",
+            )
     parent = ancestors[0]
     parent_expires = datetime.fromisoformat(parent["expires_at"])
     if parent_expires.tzinfo is None:

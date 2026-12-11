@@ -157,7 +157,7 @@ async def check_action_token(
         mandate_expired, parent_mandate_<status>, parent_mandate_revoked,
         parent_mandate_suspended, parent_mandate_expired,
         parent_mandate_not_found, delegation_chain_too_deep, agent_proof_required,
-        agent_proof_invalid, internal_error.
+        agent_proof_invalid, agent_key_delegation_unsupported, internal_error.
     """
     now = datetime.now(UTC)
     db = None
@@ -237,7 +237,7 @@ async def check_action_token(
         if is_expired(row["expires_at"], now):
             return _result(False, "mandate_expired", now, jti=jti, mandate_id=mandate_id)
 
-        _, refusal = await load_ancestors(db, row["parent_mandate_id"], now)
+        ancestors, refusal = await load_ancestors(db, row["parent_mandate_id"], now)
         if refusal is not None:
             return _result(
                 False,
@@ -251,6 +251,18 @@ async def check_action_token(
         # The registry's record of the mandate decides whether the token is bound to the
         # agent's key, not the presenter: the token must carry exactly that key, and the
         # agent must have signed this receiver's challenge with it.
+        for ancestor in ancestors:
+            # create_mandate refuses a sub-mandate below a key-bound mandate; one found
+            # here was written around it, and the key holder never authorized it.
+            if await get_agent_key(db, ancestor["id"]) is not None:
+                return _result(
+                    False,
+                    "agent_key_delegation_unsupported",
+                    now,
+                    jti=jti,
+                    mandate_id=mandate_id,
+                    refused_by=ancestor["id"],
+                )
         agent_public_key = await get_agent_key(db, mandate_id)
         if agent_public_key is None:
             if "cnf" in claims:

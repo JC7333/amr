@@ -1060,6 +1060,11 @@ its own private key (`sign_agent_proof`), and pass both. Without them the answer
 `agent_proof_required`; with a wrong signature, `agent_proof_invalid`; a valid answer
 says `"agent_key_bound": true` (`false` for a token of a mandate without a key). This
 proves the presenter holds the key the mandate names, not who wrote or runs the agent.
+The agent signs only for its own token and only when `aud` names the receiver it talks
+to. A key-bound mandate cannot be delegated yet (`agent_key_delegation_unsupported`),
+attestations stay bearer documents, and `log_action` and `record_action_receipt` ask
+for no proof. `agent_public_key` is now a reserved metadata key: a value that is not a
+valid key is refused on a new mandate.
 See `docs/token-issuance-spec.md`, Agent Key Binding.
 
 When the mandate required a human validation for the action (`validation_actions`),
