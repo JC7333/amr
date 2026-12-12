@@ -596,7 +596,7 @@ Register a new mandate: the written authorization a principal (a person or a bod
 | `duration_hours` | float | Duration in hours (max 8760 = 1 year) |
 | `legal_basis_jurisdiction` | str | Jurisdiction code (default `"EU"`) |
 | `parent_mandate_id` | str \| null | UUID of parent mandate for delegation chains (parent must allow delegation) |
-| `metadata` | dict | Optional string key-value pairs for annotations |
+| `metadata` | dict | Optional string key-value pairs for annotations. Reserved key `agent_public_key`: the agent's Ed25519 public key (32 raw bytes, base64url); its tokens are then bound to that agent (`cnf`, see `check_action_token`) |
 | `allowed_actions` | list[str] \| null | Action types the agent may request: `"invoice.pay"`, `"invoice.*"` or `"*"` |
 | `forbidden_actions` | list[str] \| null | Action types never allowed (win over `allowed_actions`). E.g. `["agent.create"]` |
 | `delegation_allowed` | bool | Whether the agent may grant sub-mandates (default `false`) |
@@ -1036,6 +1036,8 @@ Read only.
 | `audience` | str | Who you are; must equal the token's `aud` |
 | `expected_action_hash` | str \| null | SHA-256 of the canonical action you are about to perform; must equal `amr_action_hash` |
 | `max_token_age_seconds` | int \| null | Your own, stricter bound (1 to 86400): refuse a token issued longer ago. Never extends `exp` |
+| `agent_challenge` | str \| null | Your own fresh random challenge (16 to 200 characters `A-Z a-z 0-9 - _`), sent to the agent, used once. With `agent_proof` |
+| `agent_proof` | str \| null | The agent's Ed25519 signature (base64url) of `agent_proof_payload(jti, audience, agent_challenge)`. Required when the token carries `cnf` |
 
 It verifies the signature (EdDSA only, this registry's key), `iss`, `aud`, `exp`, `nbf`,
 that the token is one the registry issued, then that the mandate and every mandate
@@ -1050,6 +1052,20 @@ above it are still active, not revoked and not expired.
 {"valid": false, "reason": "mandate_status_revoked", "jti": "...", "mandate_id": "...",
  "checked_at": "2026-10-29T21:30:14.100000+00:00"}
 ```
+
+When the mandate names its agent's public key (metadata `agent_public_key`), its tokens
+carry it in a `cnf` claim (RFC 7800) and are bound to that agent: send the agent a fresh
+challenge, have it sign the payload of `amr.crypto.agent_key.agent_proof_payload` with
+its own private key (`sign_agent_proof`), and pass both. Without them the answer is
+`agent_proof_required`; with a wrong signature, `agent_proof_invalid`; a valid answer
+says `"agent_key_bound": true` (`false` for a token of a mandate without a key). This
+proves the presenter holds the key the mandate names, not who wrote or runs the agent.
+The agent signs only for its own token and only when `aud` names the receiver it talks
+to. A key-bound mandate cannot be delegated yet (`agent_key_delegation_unsupported`),
+attestations stay bearer documents, and `log_action` and `record_action_receipt` ask
+for no proof. `agent_public_key` is now a reserved metadata key: a value that is not a
+valid key is refused on a new mandate.
+See `docs/token-issuance-spec.md`, Agent Key Binding.
 
 When the mandate required a human validation for the action (`validation_actions`),
 a valid answer also carries `"validation_required": true`, `validated_by` and
@@ -1447,6 +1463,7 @@ src/amr/
 ├── tool_errors.py     # refusals sent to the client as MCP errors (code, message, field)
 ├── models/mandate.py  # Pydantic models: MandateCreate, Mandate, ActionLog
 ├── crypto/chain.py    # compute_hash() and verify_chain() — stdlib only
+├── crypto/agent_key.py   # agent key named by a mandate: cnf claim, proof of possession
 ├── db/engine.py       # init_db(), get_db(), get_last_mandate_hash()
 ├── tools/
 │   ├── create_mandate.py

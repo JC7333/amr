@@ -1,4 +1,9 @@
-# Token Issuance Specification v1.5
+# Token Issuance Specification v1.6
+
+v1.6 (11/12/2026): a mandate may name its agent's Ed25519 public key (metadata
+`agent_public_key`); its tokens then carry a `cnf` claim (RFC 7800) and
+`check_action_token` requires the agent's signature of the receiver's challenge. Tokens
+under mandates without it are unchanged, and so are those mandates' hashes.
 
 v1.5 (24/11/2026): a perimeter may require a human validation for some action types
 (`validation_actions`); the token then carries `amr_validation_required`,
@@ -55,6 +60,9 @@ Header: {"alg":"EdDSA","typ":"JWT","kid":"<key-id>"}.
   `amr_validated_by` (the validator the agent declared) and
   `amr_validated_content_sha256` (SHA-256 of the content validated). See Human
   Validation.
+- `cnf` (v1.6): `{"jwk": {"kty": "OKP", "crv": "Ed25519", "x": "<agent key>"}}`
+  (RFC 7800, JWK per RFC 8037), present when the mandate names its agent's key. The
+  consumer MUST then require the agent's proof of possession (Agent Key Binding).
 
 ## Perimeter Enforcement (v1.1)
 A mandate may carry a structured perimeter: `allowed_actions`, `forbidden_actions`
@@ -270,6 +278,74 @@ Downgrade: an AMR version before v1.5 rejects a perimeter carrying
 `validation_actions` (`extra="forbid"`), so rolling back fails closed for such
 mandates (no token) rather than ignoring the requirement.
 
+## Agent Key Binding (v1.6)
+Without it, an action token is a bearer token: whoever holds it can present it. A
+mandate may name the public key of the agent it authorizes: the principal puts the 32
+raw Ed25519 bytes, base64url without padding, in the mandate metadata under the
+reserved key `agent_public_key`. Because it is metadata, a principal signature covers
+it when the mandate is signed; the chain hash seals its canonical form either way.
+`create_mandate` refuses a malformed key or a key of small order
+(`agent_public_key_invalid`), seals the canonical key into the mandate's chain hash
+(`hash_data["agent_public_key"]`, added only when present, so other mandates keep their
+exact hash) and records it in the append-only table `mandate_agent_keys` (schema v17,
+same transaction as the mandate). A sub-mandate under a mandate without a key may name
+its own agent's key. A mandate bound to a key cannot be delegated:
+`create_mandate` refuses any sub-mandate below it (`agent_key_delegation_unsupported`),
+because nothing yet proves that the key holder, rather than someone with the agent's
+registry connection, asks; `check_action_token` refuses, with the same reason and
+`refused_by`, a token whose chain has a key-bound mandate above its own.
+
+Only that record binds tokens. A mandate created before v1.6 whose free metadata
+happens to carry `agent_public_key` has no record and keeps issuing bearer tokens, as
+before.
+
+Every token issued under a mandate with a recorded key carries it in `cnf`. To use
+it, the receiver:
+1. sends the agent a fresh random challenge of its own (16 to 200 characters
+   `A-Z a-z 0-9 - _`), used once;
+2. receives the agent's Ed25519 signature, base64url, of the canonical JSON
+   `{"aud": <audience>, "challenge": <challenge>, "context": "amr.agent_proof.v1",
+   "jti": <token jti>}` (sorted keys, no whitespace, UTF-8; built by
+   `amr.crypto.agent_key.agent_proof_payload`, signed by `sign_agent_proof`);
+3. calls `check_action_token` with `agent_challenge` and `agent_proof`.
+
+`check_action_token` reads the key from the registry record, not from the presenter:
+the token's `cnf` must equal it, else `token_record_mismatch` (also when a token of a
+mandate without a record carries a `cnf`, or a bound token comes without one). With no
+proof the answer is `agent_proof_required`; with a proof that does not verify for this
+key, jti, audience and challenge, `agent_proof_invalid`. A valid answer says
+`agent_key_bound: true`; for an unbound token it says `false`, and a proof sent for it
+is not checked. Challenge and proof go together (`invalid_input` otherwise). A
+consumer that verifies offline checks the same proof against the `cnf` key of the
+signed token (`verify_agent_proof`). `get_proof` shows the key as
+`mandate.agent_public_key`, and `mandate.agent_key_intact`: `false` when the binding
+record and the key in the metadata differ or one is missing (a record added, changed or
+deleted afterwards, which would make tokens bearer again), `null` when neither names a
+key. A mandate created before v1.6 with a valid key as free metadata also reads `false`.
+
+The agent signs a proof only for its own token (`jti`) and only when `aud` names the
+receiver it is actually talking to; otherwise a thief who presents a stolen token could
+relay the real receiver's challenge and use the agent as a signing oracle.
+
+Limits. The binding proves that whoever presents the token holds the private key the
+mandate names, at the moment of the check; it does not prove who wrote or runs the
+agent, nor what it does afterwards. The registry never holds the agent's private key:
+if it leaks, the principal revokes the mandate. The receiver chooses the challenge and
+must never accept one twice: the registry keeps no list of challenges. `log_action`
+and `record_action_receipt` do not ask for the proof. Mandate attestations
+(`issue_mandate_attestation`) carry no `cnf` and stay bearer documents. A consumer that
+verifies offline with a version that ignores `cnf` accepts a bound token as a bearer
+token. The registry timestamp anchor does not cover `mandate_agent_keys`; the key is
+also in the mandate's metadata, which it covers, and `agent_key_intact` compares both.
+
+Since v1.6 `agent_public_key` is a reserved metadata key: a new mandate whose metadata
+uses it for anything other than a valid key is refused (`agent_public_key_invalid`).
+Stored mandates are not changed.
+
+Downgrade: an AMR version before v1.6 reads `agent_public_key` as free metadata. It
+issues tokens without `cnf` and its `check_action_token` asks for no proof: rolling back
+fails open for these mandates (the tokens become bearer tokens again).
+
 ## Replay Prevention
 The `issued_tokens` table stores every issued jti with its expiration.
 A token cannot be issued twice for the same `(mandate_id, action_hash)`
@@ -297,6 +373,8 @@ Consumers MUST check, in this order:
    When the token carries `amr_action_type`, the canonical descriptor includes the
    key `action_type`, and the consumer MUST check that it names the operation it is
    about to execute.
+6. When the token carries `cnf`: the agent's proof of possession of that key over
+   the consumer's own fresh challenge (Agent Key Binding).
 
 If any check fails, the consumer MUST reject the token and refuse the action.
 The same registry key also signs mandate attestations (header

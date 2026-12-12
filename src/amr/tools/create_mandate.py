@@ -9,6 +9,7 @@ import aiosqlite
 from pydantic import ValidationError
 
 from amr.config import settings
+from amr.crypto.agent_key import AgentKeyError, agent_key_from_metadata
 from amr.crypto.chain import compute_hash
 from amr.crypto.principal import (
     PrincipalSignatureError,
@@ -19,7 +20,13 @@ from amr.crypto.principal import (
     parse_signed_at,
     verify,
 )
-from amr.db.engine import get_db, get_last_mandate_hash, get_principal_key, init_db
+from amr.db.engine import (
+    get_agent_key,
+    get_db,
+    get_last_mandate_hash,
+    get_principal_key,
+    init_db,
+)
 from amr.delegation import load_ancestors
 from amr.models.mandate import LegalBasis, MandateCreate
 from amr.models.organ_decision import OrganDecisionError, organ_decision_from_metadata
@@ -198,6 +205,15 @@ async def _check_parent(
         raise PerimeterError(
             refusal.reason, f"delegation chain broken at mandate '{refusal.refused_by}'"
         )
+    # A mandate bound to its agent's key cannot be delegated yet: the registry cannot
+    # tell whether the key holder or someone else with the agent's connection asks.
+    for ancestor in ancestors:
+        if await get_agent_key(db, ancestor["id"]) is not None:
+            raise PerimeterError(
+                "agent_key_delegation_unsupported",
+                f"mandate '{ancestor['id']}' is bound to its agent's key; a sub-mandate "
+                "below it is not supported",
+            )
     parent = ancestors[0]
     parent_expires = datetime.fromisoformat(parent["expires_at"])
     if parent_expires.tzinfo is None:
@@ -312,6 +328,13 @@ async def create_mandate(
     sealed into chain_hash, and shown by verify_mandate and get_proof. The registry does
     not check that a piece exists or what it says.
 
+    To bind action tokens to the agent, put the agent's Ed25519 public key in metadata
+    under the reserved key "agent_public_key" (32 raw bytes, base64url). It is sealed
+    into chain_hash (a principal signature covers it, like all metadata) and every token
+    issued under this mandate then carries it in a cnf claim (RFC 7800):
+    check_action_token asks the agent to sign the receiver's challenge with the matching
+    private key. The registry never holds that private key.
+
     Args:
         principal_id: Unique identifier of the principal granting the mandate.
                       Example: "user:audric" or "org:acme-corp"
@@ -407,9 +430,10 @@ async def create_mandate(
     Returns:
         JSON string with keys: status, mandate_id, principal_id, agent_id,
         scope, perimeter, parent_mandate_id, principal_signature, expires_at,
-        organ_decision, supporting_documents, chain_hash. principal_signature is
-        {key_id, signed_at} or null; organ_decision is the recorded decision or null;
-        supporting_documents is the recorded list of pieces or null.
+        organ_decision, supporting_documents, agent_public_key, chain_hash.
+        principal_signature is {key_id, signed_at} or null; organ_decision is the
+        recorded decision or null; supporting_documents is the recorded list of pieces
+        or null; agent_public_key is the recorded agent key or null.
         On error: {"error": "...", "code": "..."} (code present for perimeter,
         delegation, organ decision and principal signature errors).
     """
@@ -473,6 +497,8 @@ async def create_mandate(
                     "organ_decision_needs_closed_list",
                     "an organ decision needs allowed_actions as a closed list, without patterns",
                 )
+
+        agent_public_key = agent_key_from_metadata(mandate_data.metadata)
 
         supporting_documents = supporting_documents_from_metadata(mandate_data.metadata)
         if supporting_documents is not None and mandate_data.parent_mandate_id is not None:
@@ -555,6 +581,9 @@ async def create_mandate(
         # And only mandates that list supporting documents carry them in the chain.
         if supporting_documents is not None:
             hash_data["supporting_documents"] = [d.canonical() for d in supporting_documents]
+        # And only mandates that name their agent's key carry it in the chain.
+        if agent_public_key is not None:
+            hash_data["agent_public_key"] = agent_public_key
         chain_hash = compute_hash(hash_data, previous_hash)
 
         legal_basis_json = json.dumps(
@@ -595,6 +624,12 @@ async def create_mandate(
                 signature_record["payload"] if signature_record else None,
             ),
         )
+        if agent_public_key is not None:
+            await db.execute(
+                "INSERT INTO mandate_agent_keys (mandate_id, public_key, recorded_at) "
+                "VALUES (?, ?, ?)",
+                (mandate_id, agent_public_key, now.isoformat()),
+            )
         await db.commit()
 
         return json.dumps(
@@ -622,6 +657,7 @@ async def create_mandate(
                     if supporting_documents is not None
                     else None
                 ),
+                "agent_public_key": agent_public_key,
                 "expires_at": expires_at.isoformat(),
                 "chain_hash": chain_hash,
             }
@@ -637,6 +673,9 @@ async def create_mandate(
         return _error(exc.code, exc.message)
 
     except SupportingDocumentsError as exc:
+        return _error(exc.code, exc.message)
+
+    except AgentKeyError as exc:
         return _error(exc.code, exc.message)
 
     except aiosqlite.IntegrityError as exc:

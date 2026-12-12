@@ -257,6 +257,15 @@ CREATE TABLE IF NOT EXISTS mandate_suspension_cosignatures (
     signed_at       TEXT NOT NULL,
     signed_payload  TEXT NOT NULL
 );
+
+-- Public key of the agent a mandate names (agent_public_key in its metadata), recorded
+-- once at creation. Only this record binds action tokens to the key (cnf claim): a
+-- mandate without a row issues bearer tokens, as before. Append-only.
+CREATE TABLE IF NOT EXISTS mandate_agent_keys (
+    mandate_id  TEXT PRIMARY KEY REFERENCES mandates(id),
+    public_key  TEXT NOT NULL,
+    recorded_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_action_receipts_mandate ON action_receipts(mandate_id);
 CREATE INDEX IF NOT EXISTS idx_token_validations_mandate ON token_validations(mandate_id);
 CREATE INDEX IF NOT EXISTS idx_action_log_tokens_mandate ON action_log_tokens(mandate_id);
@@ -332,7 +341,7 @@ async def init_db(db_path: Path | str | None = None) -> None:
     7: token amounts for cumulative ceilings, 8: action contests,
     9: did:web key domain proofs, 10: signed mandate PDFs, 11: action log tokens,
     12: token validations, 13: action receipts, 14: registry timestamps,
-    15: mandate suspensions, 16: suspension cosignatures).
+    15: mandate suspensions, 16: suspension cosignatures, 17: agent keys).
 
     Args:
         db_path: Path to the SQLite database file. Defaults to settings.db_path.
@@ -454,6 +463,12 @@ async def init_db(db_path: Path | str | None = None) -> None:
         await db.execute(
             "INSERT OR IGNORE INTO schema_version (version) VALUES (?)",
             (16,),
+        )
+        # Schema v17: mandate_agent_keys, created by the script above (agent key named
+        # by a mandate). Existing mandates, their tokens and hashes are not modified.
+        await db.execute(
+            "INSERT OR IGNORE INTO schema_version (version) VALUES (?)",
+            (17,),
         )
         await db.commit()
 
@@ -753,6 +768,16 @@ async def get_action_token_link(
     if row is None:
         return None
     return dict(row)
+
+
+async def get_agent_key(db: aiosqlite.Connection, mandate_id: str) -> str | None:
+    """The agent public key recorded for a mandate (base64url), or None."""
+    cursor = await db.execute(
+        "SELECT public_key FROM mandate_agent_keys WHERE mandate_id = ?",
+        (mandate_id,),
+    )
+    row = await cursor.fetchone()
+    return None if row is None else str(row[0])
 
 
 async def get_issued_token(
