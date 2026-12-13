@@ -126,6 +126,18 @@ pieces, the mandate and its hash are unchanged.
 
 - An order token lives at most 30 seconds and carries `amr_registry_check`: the system
   that receives the order must call `check_action_token` before acting.
+- Withdrawing the mandate (`revoke_mandate`) stops new tokens at once
+  (`mandate_status_revoked`). It does not recall a token already issued: that token
+  stays valid offline until it expires, at most 30 seconds for an order and at most
+  `AMR_TOKEN_LIFETIME_SECONDS` (300 by default) for the other actions. A receiving system
+  that calls `check_action_token` before acting refuses it at once
+  (`mandate_status_revoked`): required for an order, which carries
+  `amr_registry_check`; for a booking, or a draft about to be filed, only if that system
+  chooses to call it. The registry does not recall drafts the agent already handed
+  over: they stay with the practice, for a human to validate or discard.
+  A mandate attestation already issued also stays valid until it expires
+  (`AMR_ATTESTATION_LIFETIME_SECONDS`, 900 by default); `revoke_mandate` reports the
+  tokens and attestations still outstanding.
 - The ceiling applies to each order. There is no cumulative ceiling per period in this
   template: several orders can add up. A principal who needs a total cap adds
   `period_max_amount` and `period_days` to the arguments before calling `create_mandate`
