@@ -5,6 +5,7 @@ actions get one, everything the template forbids is refused, at the token and at
 delegation.
 """
 
+import base64
 import json
 import re
 from pathlib import Path
@@ -13,13 +14,16 @@ import aiosqlite
 import pytest
 from pydantic import ValidationError
 
+from amr.config import settings
 from amr.crypto.signing import generate_signing_key
 from amr.models.perimeter import Perimeter
 from amr.templates import AGENT_SANTE_RGPD_ID, get_template, list_templates
 from amr.templates.base import LegalReference, MandateTemplate
+from amr.tools.check_action_token import check_action_token
 from amr.tools.create_mandate import create_mandate
 from amr.tools.get_proof import get_proof
 from amr.tools.issue_action_token import issue_action_token
+from amr.tools.revoke_mandate import revoke_mandate
 
 DOC = Path(__file__).resolve().parent.parent / "docs" / "templates" / "agent-sante-rgpd.md"
 PRINCIPAL = "org:cabinet-medical"
@@ -479,3 +483,49 @@ def test_documented_json_is_the_template(sante: MandateTemplate) -> None:
     blocks = re.findall(r"```json\n(.*?)\n```", text.replace("\r\n", "\n"), re.DOTALL)
     assert blocks, "no json block in the template documentation"
     assert blocks[0] == sante.to_json(indent=2)
+
+
+def _claims(token: str) -> dict:
+    payload = token.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+
+
+async def test_end_to_end_withdrawal_and_pending_work(sante: MandateTemplate) -> None:
+    # What the "Limits" section says about withdrawal: no new token, a token already
+    # issued lives on offline until it expires, a receiver that re-checks refuses it.
+    mandate = await _mandate_from(sante)
+    mandate_id = mandate["mandate_id"]
+    order_metadata = {"amount": "35.90", "currency": "EUR"}
+    booking = await _token(mandate_id, "appointment.book")
+    order = await _token(mandate_id, "supplies.order", order_metadata)
+    booking_claims = _claims(booking["token"])
+    order_claims = _claims(order["token"])
+    assert order_claims["exp"] - order_claims["iat"] <= 30
+    assert order_claims["amr_registry_check"] is True
+    assert booking_claims["exp"] - booking_claims["iat"] <= settings.token_lifetime_seconds
+    assert booking_claims["exp"] - booking_claims["iat"] > 30
+    assert "amr_registry_check" not in booking_claims
+
+    revoked = json.loads(await revoke_mandate(mandate_id, "principal withdrew"))
+    assert revoked["status"] == "revoked", revoked
+
+    for issued in (booking, order):
+        checked = json.loads(await check_action_token(issued["token"], "runtime://cabinet"))
+        assert checked["valid"] is False, checked
+        assert checked["reason"] == "mandate_status_revoked", checked
+    for action, metadata in (("appointment.book", None), ("supplies.order", order_metadata)):
+        again = await _token(mandate_id, action, metadata)
+        assert "token" not in again, again
+        assert again["reason"] == "mandate_status_revoked", again
+
+
+def test_doc_says_what_withdrawal_does_to_pending_work() -> None:
+    doc = " ".join(DOC.read_text(encoding="utf-8").split())
+    assert "Withdrawing the mandate (`revoke_mandate`) stops new tokens at once" in doc
+    assert "It does not recall a token already issued" in doc
+    assert "at most 30 seconds for an order" in doc
+    assert "`AMR_TOKEN_LIFETIME_SECONDS` (300 by default) for the other actions" in doc
+    assert type(settings).model_fields["token_lifetime_seconds"].default == 300
+    assert "(`AMR_ATTESTATION_LIFETIME_SECONDS`, 900 by default)" in doc
+    assert type(settings).model_fields["attestation_lifetime_seconds"].default == 900
+    assert "The registry does not recall drafts the agent already handed over" in doc
