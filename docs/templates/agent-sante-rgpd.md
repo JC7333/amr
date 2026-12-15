@@ -122,6 +122,54 @@ on a root mandate only (`supporting_documents_on_sub_mandate` otherwise). `kind`
 text (100 characters at most): the names above are examples, not a closed list. Without
 pieces, the mandate and its hash are unchanged.
 
+## Publishing the mandate next to the decision
+
+A page on the facility's own site shows where the page comes from, not that the mandate
+behind the agent is the one the committee decided. Two steps narrow that gap with what
+the registry already does; neither needs a new tool.
+
+1. **Publish the fingerprint next to the decision.** `prepare_mandate_pdf` returns
+   `payload_sha256`: the SHA-256 of the exact bytes the principal signs, also printed on
+   the mandate PDF, whose attached file `amr-mandate.json` carries those bytes. The
+   bytes include `signed_at`, and `create_mandate` accepts it only within
+   `AMR_PRINCIPAL_SIGNATURE_MAX_AGE_SECONDS` (900 seconds by default): generate the
+   PDF when the principal signs, register the mandate, then publish this value with the
+   committee's decision (minutes, decision page). A PDF shown to the committee days
+   earlier has another `signed_at`, so another fingerprint. The bytes include the
+   metadata, so the fingerprint covers the organ decision and the supporting documents
+   above: the committee's decision is bound through `organ_decision`, not because the
+   committee saw these bytes. A receiver hashes the `payload` that `get_proof` returns in
+   `mandate.principal_signature` (or that a mandate attestation carries when issued with
+   `include_principal_payload`), compares it with the published value, and requires
+   `principal_signature_valid: true` in the Proof Pack (for an attestation,
+   `valid: true` and `principal_signature_rechecked: true` from its verifier). A
+   matching fingerprint alone proves nothing: the signature check is what ties the
+   stored mandate to those bytes. This needs a mandate the principal signed with its
+   Ed25519 key: an unsigned mandate keeps no payload, so there is nothing to compare. A
+   facility that signs the PDF with its own certificate instead records it with
+   `attach_signed_mandate_pdf`: the Proof Pack then shows the registry's record of
+   `payload_sha256` in `pdf_signatures`, with `chain_integrity.pdf_signatures_intact`,
+   and who the certificate names (`docs/mandate-pdf-signature-spec.md`); the registry
+   vouches for that value, and does not compare the signer with the people entitled to
+   act for the facility.
+2. **Sign with a key the facility's domain publishes.** The principal is
+   `did:web:<facility domain>`, the facility publishes its Ed25519 key at
+   `https://<facility domain>/.well-known/did.json`, and the operator sets
+   `AMR_DID_WEB_RESOLVE=1`: `register_principal_key` then accepts the key only if that
+   document lists it (`docs/principal-signature-spec.md`, section 1 bis). A receiver
+   first checks that `principal_id` is exactly `did:web:` followed by the domain of the
+   page that published the fingerprint, then requires `did_web_unverified: false`
+   (`principal_did_web_unverified: false` from an attestation's verifier). The flag
+   alone is not enough: it is `false` for every principal that is not a `did:web`.
+
+What this does not do: the registry never reads the facility's page. It does not check
+that the decision exists, that the committee approved this mandate, or that the
+published fingerprint is still there. Whoever controls the facility's web server or
+domain controls both the page and the published key. A `did:web` key proves control of
+the domain when the key was registered, not who inside the facility holds it. Without
+step 2, the signature only shows that the bytes were signed by the key registered for
+that `principal_id`, not that the key belongs to the facility.
+
 ## Limits
 
 - An order token lives at most 30 seconds and carries `amr_registry_check`: the system
