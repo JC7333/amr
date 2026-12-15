@@ -17,6 +17,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
+from amr import did_web
 from amr.attestation import verify_attestation
 from amr.crypto.principal import b64url_encode, key_registration_payload
 from amr.crypto.signing import generate_signing_key
@@ -116,7 +117,7 @@ async def test_receiver_recomputes_the_published_fingerprint_from_the_proof_pack
     signature = proof["mandate"]["principal_signature"]
     assert _sha256(signature["payload"]) == published
     assert proof["chain_integrity"]["principal_signature_valid"] is True
-    # The same value is printed on the PDF the committee saw.
+    # The same value is printed on the PDF generated at signing time.
     assert published.encode("ascii") in pdf
 
 
@@ -176,6 +177,67 @@ async def test_matching_fingerprint_is_not_enough_without_a_valid_signature(
     assert proof["chain_integrity"]["principal_signature_valid"] is False
 
 
+async def test_did_web_flag_alone_does_not_name_the_facility() -> None:
+    # The step 2 bypass: an ordinary principal also shows did_web_unverified false, so
+    # the receiver must check principal_id before trusting the flag.
+    mandate_id, _, _ = await _published_and_signed()
+    signature = json.loads(await get_proof(mandate_id))["mandate"]["principal_signature"]
+    assert signature["did_web_unverified"] is False
+    assert signature["key_domain_proof"] is None
+
+
+async def test_did_web_facility_key_is_shown_as_domain_verified(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    did = "did:web:hopital.example"
+    key = ed25519.Ed25519PrivateKey.generate()
+    document = json.dumps({"id": did, "verificationMethod": [{
+        "id": f"{did}#key-1", "type": "JsonWebKey2020", "controller": did,
+        "publicKeyJwk": {"kty": "OKP", "crv": "Ed25519", "x": _pub(key)},
+    }]}).encode("utf-8")
+    gets: list[str] = []
+
+    def _get(host: str, address: str, path: str, deadline: float | None = None):
+        gets.append(f"https://{host}{path}")
+        return 200, None, document
+
+    monkeypatch.setattr(did_web, "_resolve", lambda host: ["93.184.216.34"])
+    monkeypatch.setattr(did_web, "_get", _get)
+    monkeypatch.setenv(did_web.RESOLVE_ENV, "1")
+    proof = b64url_encode(key.sign(key_registration_payload(did, _pub(key))))
+    registered = json.loads(await register_principal_key(did, _pub(key), proof))
+    assert "key_id" in registered, registered
+    assert gets == ["https://hopital.example/.well-known/did.json"]
+    args = {**_args(signed_at=datetime.now(UTC).isoformat()), "principal_id": did}
+    pdf = json.loads(await prepare_mandate_pdf(**args))
+    signature = b64url_encode(key.sign(pdf["payload"].encode("utf-8")))
+    created = json.loads(await create_mandate(**args, principal_signature=signature))
+    assert "mandate_id" in created, created
+    proof_pack = json.loads(await get_proof(created["mandate_id"]))
+    block = proof_pack["mandate"]["principal_signature"]
+    assert proof_pack["mandate"]["principal_id"] == did
+    assert block["did_web_unverified"] is False
+    assert block["key_domain_proof"]["did_document_url"] == gets[0]
+    assert _sha256(block["payload"]) == pdf["payload_sha256"]
+    assert proof_pack["chain_integrity"]["principal_signature_valid"] is True
+
+
+async def test_published_fingerprint_needs_the_pdf_of_the_signing_moment() -> None:
+    first = json.loads(await prepare_mandate_pdf(**_args(signed_at="2026-12-01T09:00:00+00:00")))
+    later = json.loads(await prepare_mandate_pdf(**_args(signed_at="2026-12-15T21:00:00+00:00")))
+    assert first["payload_sha256"] != later["payload_sha256"]
+    # A PDF signed long before registration is refused: its fingerprint cannot be the
+    # registered mandate's.
+    key = ed25519.Ed25519PrivateKey.generate()
+    await _register(key)
+    signature = b64url_encode(key.sign(first["payload"].encode("utf-8")))
+    refused = json.loads(
+        await create_mandate(**_args(signed_at="2026-12-01T09:00:00+00:00"),
+                             principal_signature=signature)
+    )
+    assert refused.get("code") == "principal_signature_stale", refused
+
+
 def _section() -> str:
     text = DOC.read_text(encoding="utf-8")
     start = text.index("## Publishing the mandate next to the decision")
@@ -188,10 +250,13 @@ def test_doc_section_names_only_fields_the_code_has() -> None:
         p.read_text(encoding="utf-8") for p in (ROOT / "src" / "amr").rglob("*.py")
     )
     names = set(re.findall(r"`([a-z_][a-z0-9_]*)(?:: [a-z]+)?`", section))
-    names |= set(re.findall(r"`(AMR_[A-Z_]+)=", section))
+    names |= set(re.findall(r"`(AMR_[A-Z_]+)(?:=1)?`", section))
+    names |= set(re.findall(r"`[a-z_.]+\.([a-z_]+)`", section))
     assert {"payload_sha256", "include_principal_payload", "principal_signature_valid",
             "did_web_unverified", "register_principal_key", "prepare_mandate_pdf",
-            "get_proof", "AMR_DID_WEB_RESOLVE"} <= names
+            "get_proof", "AMR_DID_WEB_RESOLVE", "principal_signature_rechecked",
+            "principal_did_web_unverified", "attach_signed_mandate_pdf",
+            "pdf_signatures_intact", "signed_at"} <= names
     for name in names:
         assert name in source, name
     assert "amr-mandate.json" in source
@@ -202,3 +267,6 @@ def test_doc_says_what_the_registry_does_not_check() -> None:
     section = " ".join(_section().split())
     assert "the registry never reads the facility's page" in section
     assert "an unsigned mandate keeps no payload" in section
+    assert "first checks that `principal_id` is exactly `did:web:`" in section
+    assert "A matching fingerprint alone proves nothing" in section
+    assert "`AMR_PRINCIPAL_SIGNATURE_MAX_AGE_SECONDS`" in section
