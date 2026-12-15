@@ -122,6 +122,37 @@ on a root mandate only (`supporting_documents_on_sub_mandate` otherwise). `kind`
 text (100 characters at most): the names above are examples, not a closed list. Without
 pieces, the mandate and its hash are unchanged.
 
+## Publishing the mandate next to the decision
+
+A page on the facility's own site shows where the page comes from, not that the mandate
+behind the agent is the one the committee validated. Two steps close that gap with what
+the registry already does; neither needs a new tool.
+
+1. **Publish the fingerprint next to the decision.** `prepare_mandate_pdf` returns
+   `payload_sha256`: the SHA-256 of the exact bytes the principal signs, also printed in
+   the footer of every page of the mandate PDF, whose attached file `amr-mandate.json`
+   carries those bytes. The facility publishes this value with the committee's decision
+   (minutes, decision page). The bytes include the metadata, so the fingerprint also
+   covers the organ decision and the supporting documents above. A receiver hashes the
+   `payload` that `get_proof` returns in `mandate.principal_signature` (or that a mandate
+   attestation carries when issued with `include_principal_payload`) and compares it
+   with the published value, then requires `principal_signature_valid: true` in the
+   Proof Pack (an attestation's verifier re-checks that signature itself). This works
+   for a mandate the principal signed with its Ed25519 key only: an unsigned mandate
+   keeps no payload, so there is nothing to compare.
+2. **Sign with a key the facility's domain publishes.** The principal is
+   `did:web:<facility domain>`, the facility publishes its Ed25519 key at
+   `https://<facility domain>/.well-known/did.json`, and the operator sets
+   `AMR_DID_WEB_RESOLVE=1`: `register_principal_key` then accepts the key only if that
+   document lists it (`docs/principal-signature-spec.md`, section 1 bis). A receiver
+   that relies on it requires `did_web_unverified: false`.
+
+What this does not do: the registry never reads the facility's page. It does not check
+that the decision exists, that the committee approved these bytes, or that the published
+fingerprint is still there. Whoever controls the facility's web server or domain controls
+both the page and the published key. A `did:web` key proves control of the domain when
+the key was registered, not who inside the facility holds it.
+
 ## Limits
 
 - An order token lives at most 30 seconds and carries `amr_registry_check`: the system
