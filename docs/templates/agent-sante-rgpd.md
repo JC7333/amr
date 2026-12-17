@@ -59,6 +59,32 @@ named are kept as they are. This check is in `create_mandate_kwargs`: a principa
 calls `create_mandate` directly, without the template, is not bound by it, and the
 `template_*` metadata is then only what the caller declares.
 
+## Who signs the mandate
+
+This is a rule of practice, not a rule of law, and the registry does not enforce it. At
+a facility, the mandate is given in the name of the facility (`principal_id`, for
+example `org:hopital-exemple` or its `did:web`) and signed by the person who runs, for
+the facility, the work the agent touches: most often the director, or a head of
+department to whom that power was delegated. Not the technical team: it checks
+afterwards that nothing goes beyond the mandate. Not the data protection officer: their
+written opinion is one of the pieces behind the authorization (next section; `kind` is
+free text, for example `kind="dpo_opinion"`). Not the physician who validates the
+agent's work: they are named among the persons the body's decision designates
+(`authorized_personnel`).
+
+What the registry checks: that a principal signature matches the key registered for
+`principal_id` (`docs/principal-signature-spec.md`; for an ordinary `principal_id`, the
+first key registered wins). What it does not check: that the person holding that key may
+bind the facility, or that a delegation exists. A facility that wants the delegation to
+be seen lists it as a piece (for example `kind="delegation_of_signature"`, held by the
+director). A principal that has registered no key, on a registry where
+`AMR_REQUIRE_PRINCIPAL_SIGNATURE` is off (the default), can register a mandate with no
+signature at all: the registry then records it as the caller declares it. Once a key is
+registered for `principal_id`, every mandate in its name must carry its signature (one
+exception, written as a limit in `docs/principal-signature-spec.md`, section "Race": an
+unsigned mandate whose creation started just before the key registration can still be
+stored, and `get_proof` then flags it).
+
 ## Decision of a body (organ decision)
 
 In a facility, an agent is often authorized by a body (an AI or digital strategy
@@ -203,6 +229,9 @@ that `principal_id`, not that the key belongs to the facility.
 - Delegation is off for mandates under this one. The agent must not have access to
   `create_mandate` itself, or it could register a new root mandate for a sub-agent
   (README, deployment rule).
+- The registry checks a principal signature against the key registered for `principal_id`:
+  it does not check that the person who holds that key may bind the facility, nor any
+  delegation of that power (section "Who signs the mandate").
 - The registry records the organ decision as the principal declares it: it does not check that
   the decision exists, nor the identity of the persons it designates.
 - The registry records the supporting documents as the principal declares them: it does
