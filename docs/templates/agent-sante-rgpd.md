@@ -196,6 +196,42 @@ the domain when the key was registered, not who inside the facility holds it. Wi
 step 2, the signature only shows that the bytes were signed by the key registered for
 that `principal_id`, not that the key belongs to the facility.
 
+## Naming the agent as its publisher declares it
+
+The publisher of a tool says what the tool can do; the facility says, in the mandate,
+what it may do there. When the publisher describes the agent in a published declaration
+under a stable identifier (a URL or a URN), the facility can use that identifier as
+`agent_id`, so that a receiver can put the two side by side. The facility's page stays
+its own, on its domain (previous section), and names the agent by the same identifier.
+
+```python
+kwargs = template.create_mandate_kwargs(organ_decision=decision)
+await create_mandate(
+    principal_id="did:web:hopital-exemple.fr",
+    agent_id="https://publisher.example/agents/scheduling-assistant",
+    # scope, legal_basis_regulation, legal_basis_article, duration_hours as in "Use"
+    **kwargs,
+)
+```
+
+`agent_id` is free text, 1 to 200 characters: the registry takes the identifier as
+written, seals it into the chain hash, and compares it character for character
+(`verify_mandate` and `issue_action_token` answer only for that exact `agent_id`; a
+trailing slash or another letter case is another agent). The perimeter is the
+template's, whatever the declaration says the tool can do: an action the publisher
+declares but the mandate forbids, such as `patient_record.write`, is refused at token
+issuance (`action_out_of_scope`).
+
+What this does not do: the registry never reads the publisher's declaration. It does not
+check that the identifier exists, that it designates this tool, or what the declaration
+says. A name alone binds nothing: any caller that knows the identifier and the
+`mandate_id` can ask for a token under it. To bind tokens to the agent itself, the
+principal also puts the agent's Ed25519 public key in the mandate metadata under
+`agent_public_key` (`create_mandate_kwargs(metadata={"agent_public_key": ...})`): every
+token then carries it in `cnf`, and the receiver requires the agent's proof of
+possession (`docs/token-issuance-spec.md`, section "Agent Key Binding"). A mandate bound
+to a key cannot be delegated, which this template already forbids.
+
 ## Limits
 
 - An order token lives at most 30 seconds and carries `amr_registry_check`: the system
@@ -232,6 +268,9 @@ that `principal_id`, not that the key belongs to the facility.
 - The registry checks a principal signature against the key registered for `principal_id`:
   it does not check that the person who holds that key may bind the facility, nor any
   delegation of that power (section "Who signs the mandate").
+- The registry records `agent_id` as the principal writes it: it does not check that a
+  publisher declares an agent under that identifier, nor what the declaration says
+  (section "Naming the agent as its publisher declares it").
 - The registry records the organ decision as the principal declares it: it does not check that
   the decision exists, nor the identity of the persons it designates.
 - The registry records the supporting documents as the principal declares them: it does
