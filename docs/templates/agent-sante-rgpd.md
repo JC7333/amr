@@ -206,10 +206,10 @@ its own, on its domain (previous section), and names the agent by the same ident
 
 ```python
 kwargs = template.create_mandate_kwargs(organ_decision=decision)
-create_mandate(
+await create_mandate(
     principal_id="did:web:hopital-exemple.fr",
     agent_id="https://publisher.example/agents/scheduling-assistant",
-    ...,
+    # scope, legal_basis_regulation, legal_basis_article, duration_hours as in "Use"
     **kwargs,
 )
 ```

@@ -21,6 +21,7 @@ from amr.crypto.principal import b64url_encode
 from amr.crypto.signing import generate_signing_key
 from amr.models.organ_decision import OrganDecision
 from amr.templates import AGENT_SANTE_RGPD_ID, get_template
+from amr.tools.check_action_token import check_action_token
 from amr.tools.create_mandate import create_mandate
 from amr.tools.get_proof import get_proof
 from amr.tools.issue_action_token import issue_action_token
@@ -152,6 +153,7 @@ async def test_identifier_is_compared_character_for_character(other: str) -> Non
     assert verified["authorized"] is False, verified
     refused = await _token(created["mandate_id"], agent_id=other)
     assert "token" not in refused, refused
+    assert refused.get("reason") == "agent_mismatch", refused
 
 
 async def test_identifier_longer_than_200_characters_is_refused() -> None:
@@ -168,6 +170,7 @@ async def test_registry_never_reaches_the_publisher(monkeypatch: pytest.MonkeyPa
         raise AssertionError("the registry tried to reach the network")
 
     monkeypatch.setattr(socket, "create_connection", no_network)
+    monkeypatch.setattr(socket, "getaddrinfo", no_network)
     monkeypatch.setattr(socket.socket, "connect", no_network)
     # publisher.invalid can never resolve: the mandate and its token exist anyway.
     created = await _created()
@@ -199,3 +202,21 @@ async def test_agent_public_key_binds_tokens_to_the_agent() -> None:
     assert claims["sub"] == DECLARED
     proof = json.loads(await get_proof(created["mandate_id"]))
     assert proof["mandate"]["agent_public_key"] == _pub(agent_key)
+    # The receiver requires the agent's proof of possession.
+    checked = json.loads(await check_action_token(token["token"], AUDIENCE))
+    assert checked["valid"] is False, checked
+    assert checked["reason"] == "agent_proof_required", checked
+    # A mandate bound to a key cannot be delegated.
+    child = json.loads(
+        await create_mandate(
+            principal_id=DECLARED,
+            agent_id="https://publisher.invalid/agents/sub-assistant",
+            scope="Propose appointments",
+            legal_basis_regulation="Decision of the digital strategy committee",
+            legal_basis_article="Item 3",
+            duration_hours=12.0,
+            parent_mandate_id=created["mandate_id"],
+            allowed_actions=["appointment.propose"],
+        )
+    )
+    assert child.get("code") == "agent_key_delegation_unsupported", child
