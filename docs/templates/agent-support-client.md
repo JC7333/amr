@@ -100,9 +100,9 @@ Commission guidelines on Article 50 of the AI Act (Communication C/2026/6005, OJ
 
 How far this goes:
 
-- the guidelines are non-binding (point 5: "These Guidelines are non-binding"); only the
-  Court of Justice of the European Union gives an authoritative interpretation;
-- the duty in Article 50(1) falls on the provider of the AI system;
+- the guidelines are non-binding (point 5: "These Guidelines are non-binding");
+- the duty in Article 50(1) falls on the provider of the AI system, and point 31 is
+  about how an agent is designed and developed, not about the principal's mandate;
 - the guidelines ask for neither a written mandate nor a registry. The template names
   the guidelines as a pointer, marked `to_verify` like its other references.
 
@@ -176,7 +176,7 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
     {
       "reference": "Commission guidelines on Art. 50 of Regulation (EU) 2024/1689, C/2026/6005, point 31",
       "status": "to_verify",
-      "topic": "Non-binding (point 5). Point 31: \"AI agents must be designed and developed in such a way that they disclose both their artificial nature and the person on whose behalf they are acting\". OJ C of 12 November 2026."
+      "topic": "Non-binding (point 5). Point 31: \"AI agents must be designed and developed in such a way that they disclose both their artificial nature and the person on whose behalf they are acting [...]\". OJ C of 12 November 2026."
     },
     {
       "reference": "Regulation (EU) 2016/679 (GDPR), Art. 22",

@@ -92,7 +92,7 @@ AGENT_SUPPORT_CLIENT = MandateTemplate(
             "C/2026/6005, point 31",
             topic="Non-binding (point 5). Point 31: "
             '"AI agents must be designed and developed in such a way that they disclose '
-            'both their artificial nature and the person on whose behalf they are acting". '
+            'both their artificial nature and the person on whose behalf they are acting [...]". '
             "OJ C of 12 November 2026.",
         ),
         LegalReference(

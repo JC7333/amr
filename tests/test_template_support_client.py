@@ -139,7 +139,7 @@ def test_other_templates_are_unchanged_by_the_new_one() -> None:
 
 def test_digest_is_pinned(support: MandateTemplate) -> None:
     # Any change to the template content must come with a new version and a new pin.
-    assert support.digest() == "06c0c43f815a20bc4ac2656e4012c489188b1915d54155f69205f7902d441466"
+    assert support.digest() == "1574451e88e120f242798e021ad460f23de2d18c4a9702b30864ff3411ad4708"
 
 
 # --- Perimeter -----------------------------------------------------------------------
@@ -229,7 +229,7 @@ def test_legal_references_exact_and_to_verify(support: MandateTemplate) -> None:
     assert topics[REFERENCES[1]].startswith("Non-binding (point 5). Point 31: ")
     assert (
         '"AI agents must be designed and developed in such a way that they disclose both '
-        'their artificial nature and the person on whose behalf they are acting"'
+        'their artificial nature and the person on whose behalf they are acting [...]"'
     ) in topics[REFERENCES[1]]
     assert "OJ C of 12 November 2026." in topics[REFERENCES[1]]
     assert "free of charge" in topics[REFERENCES[3]]
@@ -421,8 +421,8 @@ def test_point_31_reference_is_a_pointer_after_article_50(support: MandateTempla
     assert support.legal_references[1].status == "to_verify"
 
 
-def test_point_31_keeps_the_perimeter_and_the_mandate_hash(support: MandateTemplate) -> None:
-    # Only the catalog's wording changed: the sealed perimeter is the one of 1.0.1.
+def test_point_31_keeps_the_sealed_perimeter_of_1_0_1(support: MandateTemplate) -> None:
+    # Only the catalog's wording changed: the perimeter (what a mandate seals) is that of 1.0.1.
     assert support.perimeter.canonical() == {
         "allowed_actions": sorted(ALLOWED),
         "amount_actions": [GESTURE],
@@ -453,6 +453,7 @@ def test_doc_says_point_31_and_its_limits() -> None:
     assert "the guidelines ask for neither a written mandate nor a registry" in text
     assert "The registry does not check that an answer names the business" in text
     assert "keep their perimeter, their chain hash and their `template_version` label" in text
+    assert "point 31 is about how an agent is designed and developed, not about the" in text
 
 
 def test_readme_says_on_whose_behalf() -> None:
