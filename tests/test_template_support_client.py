@@ -55,6 +55,7 @@ FORBIDDEN = (
 )
 REFERENCES = (
     "Regulation (EU) 2024/1689 (AI Act), Art. 50(1)",
+    "Commission guidelines on Art. 50 of Regulation (EU) 2024/1689, C/2026/6005, point 31",
     "Regulation (EU) 2016/679 (GDPR), Art. 22",
     "Code de la consommation (FR), Art. L612-1",
     "Code de la consommation (FR), Art. L616-1",
@@ -120,7 +121,7 @@ def test_registry_lists_exactly_the_five_templates(support: MandateTemplate) -> 
     ]
     assert support.template_id == "agent-support-client"
     assert support.sector == "customer-support"
-    assert support.version == "1.0.1"
+    assert support.version == "1.1.0"
 
 
 def test_other_templates_are_unchanged_by_the_new_one() -> None:
@@ -138,7 +139,7 @@ def test_other_templates_are_unchanged_by_the_new_one() -> None:
 
 def test_digest_is_pinned(support: MandateTemplate) -> None:
     # Any change to the template content must come with a new version and a new pin.
-    assert support.digest() == "1d016cb3bd9017f443d2144defc5fbc93a5f9a84e4de061487ac7ca61a3c5ac6"
+    assert support.digest() == "1574451e88e120f242798e021ad460f23de2d18c4a9702b30864ff3411ad4708"
 
 
 # --- Perimeter -----------------------------------------------------------------------
@@ -225,8 +226,14 @@ def test_legal_references_exact_and_to_verify(support: MandateTemplate) -> None:
     topics = {ref.reference: ref.topic for ref in support.legal_references}
     assert topics[REFERENCES[0]].startswith("Providers design AI systems")
     assert "Applies from 2 August 2026." in topics[REFERENCES[0]]
-    assert "free of charge" in topics[REFERENCES[2]]
-    assert "contact details of the competent mediator" in topics[REFERENCES[3]]
+    assert topics[REFERENCES[1]].startswith("Non-binding (point 5). Point 31: ")
+    assert (
+        '"AI agents must be designed and developed in such a way that they disclose both '
+        'their artificial nature and the person on whose behalf they are acting [...]"'
+    ) in topics[REFERENCES[1]]
+    assert "OJ C of 12 November 2026." in topics[REFERENCES[1]]
+    assert "free of charge" in topics[REFERENCES[3]]
+    assert "contact details of the competent mediator" in topics[REFERENCES[4]]
 
 
 def test_kwargs_metadata_and_ceiling(support: MandateTemplate) -> None:
@@ -238,7 +245,7 @@ def test_kwargs_metadata_and_ceiling(support: MandateTemplate) -> None:
     assert "risk_classes" not in kwargs
     assert kwargs["metadata"] == {
         "template_id": "agent-support-client",
-        "template_version": "1.0.1",
+        "template_version": "1.1.0",
         "template_digest": support.digest(),
         "template_status": "provisional",
     }
@@ -393,3 +400,63 @@ def test_readme_lists_the_template() -> None:
         "customer support)" in text
     )
     assert "`docs/templates/agent-support-client.md`" in text
+
+
+# --- On whose behalf the agent answers (C/2026/6005, point 31) -----------------------
+
+
+def test_answer_says_ai_and_on_whose_behalf(support: MandateTemplate) -> None:
+    meaning = support.actions["ticket.answer"]
+    assert "comes from an AI" in meaning
+    assert "on whose behalf it answers (the business)" in meaning
+    assert "on whose behalf it answers" in support.summary
+    note = next(n for n in support.notes if "Art. 50(1)" in n)
+    assert "point 31 of the Commission guidelines (C/2026/6005)" in note
+    assert "the registry does not read the answer" in note
+
+
+def test_point_31_reference_is_a_pointer_after_article_50(support: MandateTemplate) -> None:
+    references = [ref.reference for ref in support.legal_references]
+    assert references.index(REFERENCES[1]) == references.index(REFERENCES[0]) + 1
+    assert support.legal_references[1].status == "to_verify"
+
+
+def test_point_31_keeps_the_sealed_perimeter_of_1_0_1(support: MandateTemplate) -> None:
+    # Only the catalog's wording changed: the perimeter (what a mandate seals) is that of 1.0.1.
+    assert support.perimeter.canonical() == {
+        "allowed_actions": sorted(ALLOWED),
+        "amount_actions": [GESTURE],
+        "currency": "EUR",
+        "delegation_allowed": False,
+        "forbidden_actions": sorted(FORBIDDEN),
+        "max_amount": "50",
+    }
+
+
+async def test_answer_token_still_issued_under_new_wording(support: MandateTemplate) -> None:
+    mandate = await _mandate_from(support)
+    token = await _token(mandate["mandate_id"], "ticket.answer")
+    assert "token" in token, token
+
+
+def test_doc_says_point_31_and_its_limits() -> None:
+    text = " ".join(_doc().replace("\n> ", "\n").split())
+    assert "## On whose behalf the agent answers" in _doc()
+    assert "http://data.europa.eu/eli/C/2026/6005/oj" in text
+    assert (
+        '"AI agents must be designed and developed in such a way that they disclose both '
+        "their artificial nature and the person on whose behalf they are acting, "
+        "considering the need for transparency of the origin and the delegation of "
+        'authority and accountability for the consequences of their actions."'
+    ) in text
+    assert 'the guidelines are non-binding (point 5: "These Guidelines are non-binding")' in text
+    assert "the guidelines ask for neither a written mandate nor a registry" in text
+    assert "The registry does not check that an answer names the business" in text
+    assert "keep their perimeter, their chain hash and their `template_version` label" in text
+    assert "point 31 is about how an agent is designed and developed, not about the" in text
+
+
+def test_readme_says_on_whose_behalf() -> None:
+    text = " ".join(README.read_text(encoding="utf-8").split())
+    assert "saying the answer comes from an AI and on whose behalf it answers" in text
+    assert "`agent-support-client` 1.1.0 sets none either" in text

@@ -7,7 +7,7 @@ enforces it like any other structured perimeter.
 | The agent may | The agent may never |
 |---|---|
 | read the customer's account and history (`customer_account.read`) | refuse a refund or a complaint (`refund.refuse`, `complaint.refuse`) |
-| answer a ticket, saying the answer comes from an AI (`ticket.answer`) | terminate a contract (`contract.terminate`); close an account (`account.close`) |
+| answer a ticket, saying the answer comes from an AI and on whose behalf it answers (`ticket.answer`) | terminate a contract (`contract.terminate`); close an account (`account.close`) |
 | route a ticket (`ticket.route`) | change payment details (`payment_details.change`) |
 | propose a commercial gesture (`commercial_gesture.propose`) | export the customer's data (`customer_data.export`) |
 | grant a commercial gesture under the ceiling (`commercial_gesture.grant`) | create a sub-agent (`agent.create`; delegation is off) |
@@ -74,6 +74,9 @@ its decision (`organ_decision`), as described for the health template in
   keep refusals and promises out of `ticket.answer` and closures out of `ticket.route`.
   Article 50(1) of the AI Act is addressed to the provider of the AI system; the
   template does not say that an answer meets it.
+- Saying on whose behalf the agent answers follows point 31 of the Commission
+  guidelines on Article 50 (see below). The registry does not check that an answer names
+  the business, and the template does not say that naming it meets those guidelines.
 - Delegation is off for mandates under this one. The agent must not have access to
   `create_mandate` itself, or it could register a new root mandate for a sub-agent
   (README, deployment rule).
@@ -82,6 +85,30 @@ its decision (`organ_decision`), as described for the health template in
 > **Legal references are pointers, marked `to_verify`.** They have not been reviewed
 > by counsel and are not legal advice. Using this template does not make a customer
 > support process compliant with any of them.
+
+## On whose behalf the agent answers
+
+`ticket.answer` asks the agent to say that the answer comes from an AI and on whose
+behalf it answers: the business that gave the mandate. This follows point 31 of the
+Commission guidelines on Article 50 of the AI Act (Communication C/2026/6005, OJ C of
+12 November 2026, ELI: http://data.europa.eu/eli/C/2026/6005/oj):
+
+> "AI agents must be designed and developed in such a way that they disclose both their
+> artificial nature and the person on whose behalf they are acting, considering the need
+> for transparency of the origin and the delegation of authority and accountability for
+> the consequences of their actions."
+
+How far this goes:
+
+- the guidelines are non-binding (point 5: "These Guidelines are non-binding");
+- the duty in Article 50(1) falls on the provider of the AI system, and point 31 is
+  about how an agent is designed and developed, not about the principal's mandate;
+- the guidelines ask for neither a written mandate nor a registry. The template names
+  the guidelines as a pointer, marked `to_verify` like its other references.
+
+Mandates created from version 1.0.1 keep their perimeter, their chain hash and their
+`template_version` label: the action types do not change, only the meaning of
+`ticket.answer` in the catalog.
 
 ## Use
 
@@ -136,7 +163,7 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
     "customer_data.export": "Forbidden: export or transfer the customer's data.",
     "payment_details.change": "Forbidden: change the customer's payment details.",
     "refund.refuse": "Forbidden: refuse a refund; a human decides.",
-    "ticket.answer": "Answer a ticket, saying that the answer comes from an AI.",
+    "ticket.answer": "Answer a ticket, saying that the answer comes from an AI and on whose behalf it answers (the business).",
     "ticket.route": "Route a ticket to a human team or another queue."
   },
   "default_duration_hours": 720.0,
@@ -145,6 +172,11 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
       "reference": "Regulation (EU) 2024/1689 (AI Act), Art. 50(1)",
       "status": "to_verify",
       "topic": "Providers design AI systems that interact directly with natural persons so that those persons are informed they are interacting with an AI system, unless obvious. Applies from 2 August 2026."
+    },
+    {
+      "reference": "Commission guidelines on Art. 50 of Regulation (EU) 2024/1689, C/2026/6005, point 31",
+      "status": "to_verify",
+      "topic": "Non-binding (point 5). Point 31: \"AI agents must be designed and developed in such a way that they disclose both their artificial nature and the person on whose behalf they are acting [...]\". OJ C of 12 November 2026."
     },
     {
       "reference": "Regulation (EU) 2016/679 (GDPR), Art. 22",
@@ -166,7 +198,7 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
     "Legal references are pointers to check, not legal advice.",
     "Every decision that goes against the customer (refusing a refund or a complaint, terminating a contract, closing an account) stays with a human.",
     "The registry does not read answers or routings: an answer must not carry a refusal or a promise of money, and routing must not close a ticket; the system that receives the token checks that.",
-    "The template does not say that the business must answer with an AI or that an AI answer meets the information duty of Art. 50(1): saying it is an AI is part of the action type ticket.answer, and the registry does not read the answer.",
+    "The template does not say that the business must answer with an AI or that an AI answer meets the information duty of Art. 50(1) or point 31 of the Commission guidelines (C/2026/6005): saying it is an AI, and on whose behalf it answers, is part of the action type ticket.answer, and the registry does not read the answer.",
     "The ceiling of a commercial gesture is 50 EUR per gesture by default; a mandate may lower it (create_mandate_kwargs(max_amount=...)), never raise it. There is no cumulative ceiling per period in this template: several gestures can add up, so a principal who needs a total cap adds period_max_amount and period_days to the create_mandate arguments.",
     "Any action that states an amount is checked against the ceiling: a proposal of a larger gesture is refused if its token states the amount, and is made without it.",
     "The agent names the action type it asks a token for: the system that receives the token must map each real operation to the right type (a refund refused in the ticketing system is refund.refuse; a gesture actually credited is commercial_gesture.grant).",
@@ -206,9 +238,9 @@ The JSON below is `template.to_json(indent=2)`; a test checks that it matches th
     "reviewers": [],
     "status": "provisional"
   },
-  "summary": "Answer customers for a business: read the customer's account and history, answer a ticket while saying the answer comes from an AI, route a ticket, propose a commercial gesture, grant a commercial gesture under a ceiling. Never refuse a refund or a complaint, terminate a contract, close an account, change payment details, export the customer's data, or create a sub-agent.",
+  "summary": "Answer customers for a business: read the customer's account and history, answer a ticket while saying the answer comes from an AI and on whose behalf it answers, route a ticket, propose a commercial gesture, grant a commercial gesture under a ceiling. Never refuse a refund or a complaint, terminate a contract, close an account, change payment details, export the customer's data, or create a sub-agent.",
   "template_id": "agent-support-client",
   "title": "Customer support agent (human decides against the customer)",
-  "version": "1.0.1"
+  "version": "1.1.0"
 }
 ```

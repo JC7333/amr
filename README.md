@@ -363,7 +363,9 @@ premium, send any message to the insured person, use the result of a genetic tes
 export health data, or create a sub-agent. Every decision on an application stays with
 a human. Claims handling is not part of it. The fifth one, `agent-support-client`, covers
 an agent answering customers for a business: it may read the customer's account and
-history, answer a ticket while saying the answer comes from an AI, route a ticket,
+history, answer a ticket while saying the answer comes from an AI and on whose behalf
+it answers (point 31 of the Commission guidelines on Article 50, C/2026/6005,
+non-binding), route a ticket,
 propose a commercial gesture and grant one under a ceiling (50 EUR per gesture by
 default, which a mandate may lower, never raise); it may never refuse a refund or a
 complaint, terminate a contract, close an account, change payment details, export the
@@ -395,7 +397,7 @@ digest and its status is copied into the mandate metadata as `template_status`. 
 template's risk classes are minimum thresholds (for `agent-sante-rgpd`, version 1.3.3:
 an order token lives at most 30 seconds and asks for a registry re-check;
 `agent-rh-recrutement` 1.0.1, `agent-credit` 1.0.1 and `agent-assurance-sante-vie` 1.0.1 set
-none, since none of their allowed actions is irreversible; `agent-support-client` 1.0.1 sets
+none, since none of their allowed actions is irreversible; `agent-support-client` 1.1.0 sets
 none either, and a mandate may add one for `commercial_gesture.grant`):
 `create_mandate_kwargs(risk_classes=[...])` may tighten them or add classes, and refuses
 with a `ValueError` anything that would loosen them.

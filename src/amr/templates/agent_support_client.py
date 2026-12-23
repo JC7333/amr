@@ -1,12 +1,12 @@
 """Template ``agent-support-client``: an AI agent answering customers for a business.
 
 What the agent may do: read the customer's account and history, answer a ticket while
-saying that the answer comes from an AI, route a ticket, propose a commercial gesture,
-and grant a commercial gesture under a ceiling (50 EUR per gesture by default; the
-principal may lower it, never raise it). What it may never do: refuse a refund or a
-complaint, terminate a contract, close an account, change payment details, export the
-customer's data, or create a sub-agent (delegation is off, and ``agent.create`` is
-forbidden).
+saying that the answer comes from an AI and on whose behalf it answers, route a
+ticket, propose a commercial gesture, and grant a commercial gesture under a ceiling
+(50 EUR per gesture by default; the principal may lower it, never raise it). What it
+may never do: refuse a refund or a complaint, terminate a contract, close an account,
+change payment details, export the customer's data, or create a sub-agent (delegation
+is off, and ``agent.create`` is forbidden).
 
 Every decision that goes against the customer (refusing a refund or a complaint,
 terminating, closing) is a forbidden action type: the registry enforces it on the action types,
@@ -28,15 +28,16 @@ from amr.templates.base import LegalReference, MandateTemplate, Stewardship
 
 AGENT_SUPPORT_CLIENT = MandateTemplate(
     template_id="agent-support-client",
-    version="1.0.1",
+    version="1.1.0",
     title="Customer support agent (human decides against the customer)",
     sector="customer-support",
     summary=(
         "Answer customers for a business: read the customer's account and history, answer "
-        "a ticket while saying the answer comes from an AI, route a ticket, propose a "
-        "commercial gesture, grant a commercial gesture under a ceiling. Never refuse a "
-        "refund or a complaint, terminate a contract, close an account, change payment "
-        "details, export the customer's data, or create a sub-agent."
+        "a ticket while saying the answer comes from an AI and on whose behalf it "
+        "answers, route a ticket, propose a commercial gesture, grant a commercial "
+        "gesture under a ceiling. Never refuse a refund or a complaint, terminate a "
+        "contract, close an account, change payment details, export the customer's data, "
+        "or create a sub-agent."
     ),
     perimeter=Perimeter(
         allowed_actions=(
@@ -63,7 +64,8 @@ AGENT_SUPPORT_CLIENT = MandateTemplate(
     actions={
         "customer_account.read": "Read the customer's account and the history of their "
         "tickets.",
-        "ticket.answer": "Answer a ticket, saying that the answer comes from an AI.",
+        "ticket.answer": "Answer a ticket, saying that the answer comes from an AI and "
+        "on whose behalf it answers (the business).",
         "ticket.route": "Route a ticket to a human team or another queue.",
         "commercial_gesture.propose": "Propose a commercial gesture to a human, who "
         "decides.",
@@ -84,6 +86,14 @@ AGENT_SUPPORT_CLIENT = MandateTemplate(
             topic="Providers design AI systems that interact directly with natural persons "
             "so that those persons are informed they are interacting with an AI system, "
             "unless obvious. Applies from 2 August 2026.",
+        ),
+        LegalReference(
+            reference="Commission guidelines on Art. 50 of Regulation (EU) 2024/1689, "
+            "C/2026/6005, point 31",
+            topic="Non-binding (point 5). Point 31: "
+            '"AI agents must be designed and developed in such a way that they disclose '
+            'both their artificial nature and the person on whose behalf they are acting [...]". '
+            "OJ C of 12 November 2026.",
         ),
         LegalReference(
             reference="Regulation (EU) 2016/679 (GDPR), Art. 22",
@@ -110,8 +120,10 @@ AGENT_SUPPORT_CLIENT = MandateTemplate(
         "promise of money, and routing must not close a ticket; the system that receives "
         "the token checks that.",
         "The template does not say that the business must answer with an AI or that an "
-        "AI answer meets the information duty of Art. 50(1): saying it is an AI is part "
-        "of the action type ticket.answer, and the registry does not read the answer.",
+        "AI answer meets the information duty of Art. 50(1) or point 31 of the "
+        "Commission guidelines (C/2026/6005): saying it is an AI, and on whose behalf it "
+        "answers, is part of the action type ticket.answer, and the registry does not "
+        "read the answer.",
         "The ceiling of a commercial gesture is 50 EUR per gesture by default; a mandate "
         "may lower it (create_mandate_kwargs(max_amount=...)), never raise it. There is no "
         "cumulative ceiling per period in this template: several gestures can add up, so "
