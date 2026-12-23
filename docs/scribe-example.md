@@ -57,6 +57,32 @@ Three AMR servers share one throw-away registry. Each sees only the tools of its
 
 The test suite runs the example (`tests/test_scribe_example.py`).
 
+## When a scribe's mandate stops nothing yet
+
+Some scribes are separate from the patient record: they write a text, and the doctor
+reads it and puts it in the record. Nothing else receives what the scribe produces, so no
+system is there to ask for an authorization, and to refuse without one. A mandate for
+such a tool can still record, as the principal declares it, who decided what it may do. It
+stops nothing: the registry answers when it is asked, and nothing obliges the tool to ask.
+
+It can start to stop something when the tool itself reaches another system, for example
+when:
+
+- it looks something up in the patient record. Reading counts: in the run,
+  the registry refuses `patient_record.read`, because this example's mandate does not
+  list it;
+- it files its note itself (`note.file` in the run);
+- it sends a letter, or writes to a patient (forbidden in the run).
+
+From then on, the system that receives the act can require the authorization before it
+lets the act through, as the record system does in step 4. A system that accepts
+everything is protected by no registry
+([`docs/receiver-gate.md`](receiver-gate.md) shows how to require it).
+
+One question sorts the two cases: does the tool act in another system, or does a person
+carry the tool's text there? This is a rule of practice, not a rule of law. It says nothing
+about the other duties that apply to the tool, with or without a mandate.
+
 ## What the example does not show
 
 - It is not a real scribe and not a real patient record: no consultation is transcribed,
