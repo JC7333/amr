@@ -18,6 +18,19 @@ built from in its metadata (`template_id`, `template_version`, `template_digest`
 in the Proof Pack. That metadata is a label: like other mandate metadata (except
 `organ_decision`, below) it is not sealed into the chain hash. What is sealed, and enforced, is the perimeter itself.
 
+## When this mandate stops something
+
+The registry answers when it is asked; it does not watch the agent. A mandate built from
+this template stops an act only where something requires the token before letting it
+through: first of all the system that receives the act (the patient record that is read,
+the schedule that is booked, the supplier that is ordered from). A check on the agent's
+side ([`docs/mcp-gateway.md`](../mcp-gateway.md)) can block a call too; it does not
+replace the receiver's. A tool that only writes a text, which a person then reads and
+carries into the record, reaches no such system: for that tool the mandate records, as
+the principal declares it, who decided what it may do, and stops nothing.
+[`docs/scribe-example.md`](../scribe-example.md), section "When a scribe's mandate stops
+nothing yet", gives the question that sorts the two cases.
+
 ## Provisional baseline and minimum thresholds
 
 This template is a **provisional** sector baseline. The code records who holds it and

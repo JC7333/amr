@@ -58,6 +58,33 @@ Trois serveurs AMR partagent un registre jetable. Chacun ne voit que les outils 
 
 La suite de tests exécute l'exemple (`tests/test_scribe_example.py`).
 
+## Quand le mandat d'un scribe n'arrête encore rien
+
+Certains scribes sont séparés du dossier patient : ils écrivent un texte, le médecin le
+relit et le met lui-même dans le dossier. Rien d'autre ne reçoit ce que le scribe produit,
+donc aucun système n'est là pour demander une autorisation, ni pour refuser sans elle. Un
+mandat pour un tel outil peut quand même garder par écrit, tel que le mandant le déclare,
+qui a décidé ce que l'outil peut faire. Il n'arrête rien : le registre répond quand on
+l'interroge, et rien n'oblige l'outil à l'interroger.
+
+Il peut commencer à arrêter quelque chose quand l'outil atteint lui-même un autre système,
+par exemple quand :
+
+- il va chercher une donnée dans le dossier patient. Lire compte aussi : dans l'essai,
+  le registre refuse `patient_record.read`, parce que le mandat de cet exemple ne le
+  prévoit pas ;
+- il classe lui-même sa note (`note.file` dans l'essai) ;
+- il envoie un courrier ou écrit à un patient (interdit dans l'essai).
+
+À partir de là, le système qui reçoit l'acte peut exiger l'autorisation avant de le
+laisser passer, comme le fait le dossier patient à l'étape 4. Un système qui accepte tout
+n'est protégé par aucun registre
+([`docs/receiver-gate.fr.md`](receiver-gate.fr.md) montre comment l'exiger).
+
+Une question sépare les deux cas : l'outil agit-il dans un autre système, ou une personne
+y porte-t-elle le texte de l'outil ? C'est une règle de pratique, pas une règle de droit.
+Elle ne dit rien des autres obligations qui s'appliquent à l'outil, avec ou sans mandat.
+
 ## Ce que l'essai ne montre pas
 
 - Ce n'est ni un vrai scribe ni un vrai dossier patient : aucune consultation n'est
