@@ -126,7 +126,11 @@ is revoked in the snapshot, the answer is `valid: false`, `reason:
 "revoked_in_registry"`, with `refused_by` and `revoked_at`: the online check closes,
 up to the snapshot date, the window in which an offline receiver would still accept
 it. `in_snapshot` says whether the mandate appears in the snapshot. An attestation
-addressed to an audience is accepted only with `audience` set to it.
+addressed to an audience is accepted only with `audience` set to it. When the mandate
+names its agent's public key, the page cannot challenge whoever showed the attestation:
+the answer says `agent_key_bound: true`, `agent_key_proven: false` and carries a `notice`.
+Ask that agent for its proof with `amr.verify_attestation`
+(`docs/mandate-attestation-spec.md`, section 4 bis).
 
 ### What the application does not do
 

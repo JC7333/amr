@@ -21,13 +21,14 @@ from amr.attestation import (
     claims_digest,
 )
 from amr.config import settings
+from amr.crypto.agent_key import cnf_claim, recorded_agent_key_intact
 from amr.crypto.signing import (
     ensure_signing_key_exists,
     get_key_id,
     load_public_key,
     load_signing_key,
 )
-from amr.db.engine import get_db, init_db, record_issued_attestation
+from amr.db.engine import get_agent_key, get_db, init_db, record_issued_attestation
 from amr.delegation import is_expired, is_revoked, is_suspended, load_ancestors
 from amr.models.attestation import AttestationRequest
 from amr.models.perimeter import Perimeter
@@ -93,6 +94,11 @@ async def issue_mandate_attestation(
     lifetime (at most settings.attestation_lifetime_seconds), the mandate's expiry,
     any parent's expiry. A revocation made after issuance reaches an offline receiver
     only when the attestation expires: ask for a fresh one for each important act.
+
+    When the mandate names its agent's public key (metadata agent_public_key), the
+    attestation carries it in a cnf claim (RFC 7800): the receiver then refuses it
+    unless the agent signs the receiver's challenge with the matching private key. Pass
+    audience in that case: the proof names the receiver, so it needs an addressed one.
 
     Args:
         mandate_id: UUID of the mandate to attest.
@@ -165,6 +171,16 @@ async def issue_mandate_attestation(
                 )
             if link_id == row["id"]:
                 signature = block
+
+        # As in check_action_token, but here: an offline receiver cannot see the registry.
+        for link in ancestors:
+            if await get_agent_key(db, link["id"]) is not None:
+                return _denied("agent_key_delegation_unsupported", mandate_key, link["id"])
+        agent_public_key = await get_agent_key(db, row["id"])
+        if agent_public_key is not None and not recorded_agent_key_intact(
+            row["metadata_json"], agent_public_key
+        ):
+            return _denied("agent_key_record_mismatch", mandate_key)
 
         lifetime = settings.attestation_lifetime_seconds
         if req.lifetime_seconds is not None:
@@ -240,6 +256,8 @@ async def issue_mandate_attestation(
         }
         if req.audience is not None:
             claims["aud"] = req.audience
+        if agent_public_key is not None:
+            claims["cnf"] = cnf_claim(agent_public_key)
 
         private_key_pem = load_signing_key().private_bytes(
             encoding=serialization.Encoding.PEM,

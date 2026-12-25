@@ -440,9 +440,13 @@ python -m amr.verify_attestation attestation.jws --public-key registry.pub --aud
 What it does not prove: that the mandate is still active *now*. An attestation lives
 at most `AMR_ATTESTATION_LIFETIME_SECONDS` (default 15 minutes) and never outlives the
 mandate or a parent; a revocation made after issuance reaches an offline receiver only
-when the attestation expires. It is a bearer document: the receiver must make sure it
-is dealing with the agent named in `agent_id`. Pass `audience` to address it to one
-receiver. Mandate `metadata` is not disclosed unless `include_principal_payload` is
+when the attestation expires. Without an agent key it is a bearer document: the receiver
+must make sure it is dealing with the agent named in `agent_id`. When the mandate names
+the agent's public key (metadata `agent_public_key`), the attestation carries it (`cnf`)
+and is refused (`agent_proof_required`) until the agent signs the receiver's own fresh
+challenge (`--agent-challenge=...`, `--agent-proof=...`; needs an `audience`). A verifier from an
+older version, 0.1.4 included, ignores that key and asks for no proof. Pass `audience` to
+address it to one receiver. Mandate `metadata` is not disclosed unless `include_principal_payload` is
 set (it is inside the signed bytes). The registry trusts its own database: protect the
 file. Existing mandates and their hashes are unchanged; issuances are logged in a
 new append-only table, `issued_attestations` (schema v5). See
@@ -1064,9 +1068,10 @@ says `"agent_key_bound": true` (`false` for a token of a mandate without a key).
 proves the presenter holds the key the mandate names, not who wrote or runs the agent.
 The agent signs only for its own token and only when `aud` names the receiver it talks
 to. A key-bound mandate cannot be delegated yet (`agent_key_delegation_unsupported`),
-attestations stay bearer documents, and `log_action` and `record_action_receipt` ask
-for no proof. `agent_public_key` is now a reserved metadata key: a value that is not a
-valid key is refused on a new mandate.
+and `log_action` and `record_action_receipt` ask for no proof. Attestations of such a
+mandate carry the key too, and their offline verifier asks for the same proof.
+`agent_public_key` is now a reserved metadata key: a value that is not a valid key is
+refused on a new mandate.
 See `docs/token-issuance-spec.md`, Agent Key Binding.
 
 When the mandate required a human validation for the action (`validation_actions`),
@@ -1296,7 +1301,9 @@ Returns `{"attestation", "jti", "issued_at", "expires_at", "key_id", "issuer"}`,
 `{"denied": true, "reason", "mandate_id"}`, for example `mandate_not_found`,
 `agent_mismatch`, `mandate_status_<status>`, `mandate_status_revoked`, `mandate_expired`,
 `parent_mandate_<status>`, `parent_mandate_revoked`, `principal_signature_invalid`, with `refused_by` when a
-parent is the cause (full list in `docs/mandate-attestation-spec.md`).
+parent is the cause (full list in `docs/mandate-attestation-spec.md`). When the mandate
+names its agent's public key, the attestation is bound to it (`cnf`): pass `audience`,
+because the proof the receiver then asks for names it.
 
 ### `get_registry_public_key`
 

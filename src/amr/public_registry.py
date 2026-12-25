@@ -459,7 +459,8 @@ def make_app(
             return 400, {"valid": False, "reason": "attestation_missing"}
         audience = query.get("audience", [""])[0].strip() or None
         result = verify_attestation(token, public_pem, audience=audience,
-                                    issuer=snapshot.issuer, now=now)
+                                    issuer=snapshot.issuer, now=now,
+                                    allow_unproven_agent=True)
         if not result["valid"]:
             return 200, result
         summary = result["attestation"]
@@ -472,6 +473,12 @@ def make_app(
                 return 200, {"valid": False, "reason": "revoked_in_registry",
                              "refused_by": mandate_id, "revoked_at": mandate.revoked_at}
         known = summary["mandate_id"] in index
+        if summary["agent_key_bound"]:
+            # This page reads the document; it cannot challenge whoever showed it.
+            return 200, {**result, "in_snapshot": known, "notice": (
+                "The mandate names its agent's public key. This check does not prove that "
+                "whoever showed you this attestation holds it: ask for the agent's proof."
+            )}
         return 200, {**result, "in_snapshot": known}
 
     def render_html(kind: str, status: int, payload: dict[str, Any]) -> str:

@@ -242,7 +242,8 @@ says. A name alone binds nothing: any caller that knows the identifier and the
 principal also puts the agent's Ed25519 public key in the mandate metadata under
 `agent_public_key` (`create_mandate_kwargs(metadata={"agent_public_key": ...})`): every
 token then carries it in `cnf`, and the receiver requires the agent's proof of
-possession (`docs/token-issuance-spec.md`, section "Agent Key Binding"). A mandate bound
+possession (`docs/token-issuance-spec.md`, section "Agent Key Binding"); its attestations
+carry it too (`docs/mandate-attestation-spec.md`, section 4 bis). A mandate bound
 to a key cannot be delegated, which this template already forbids.
 
 ## Limits

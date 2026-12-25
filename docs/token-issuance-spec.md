@@ -333,7 +333,8 @@ agent, nor what it does afterwards. The registry never holds the agent's private
 if it leaks, the principal revokes the mandate. The receiver chooses the challenge and
 must never accept one twice: the registry keeps no list of challenges. `log_action`
 and `record_action_receipt` do not ask for the proof. Mandate attestations
-(`issue_mandate_attestation`) carry no `cnf` and stay bearer documents. A consumer that
+(`issue_mandate_attestation`) carry the same `cnf` since 25/12/2026, and their offline
+verifier asks for the same proof (`docs/mandate-attestation-spec.md`, section 4 bis). A consumer that
 verifies offline with a version that ignores `cnf` accepts a bound token as a bearer
 token. The registry timestamp anchor does not cover `mandate_agent_keys`; the key is
 also in the mandate's metadata, which it covers, and `agent_key_intact` compares both.
