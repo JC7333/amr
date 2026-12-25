@@ -259,8 +259,8 @@ CREATE TABLE IF NOT EXISTS mandate_suspension_cosignatures (
 );
 
 -- Public key of the agent a mandate names (agent_public_key in its metadata), recorded
--- once at creation. Only this record binds action tokens to the key (cnf claim): a
--- mandate without a row issues bearer tokens, as before. Append-only.
+-- once at creation. Only this record binds action tokens and attestations to the key
+-- (cnf claim): a mandate without a row issues bearer ones, as before. Append-only.
 CREATE TABLE IF NOT EXISTS mandate_agent_keys (
     mandate_id  TEXT PRIMARY KEY REFERENCES mandates(id),
     public_key  TEXT NOT NULL,

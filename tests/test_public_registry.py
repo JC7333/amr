@@ -21,6 +21,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
 from amr import public_registry as pr
+from amr.crypto.agent_key import public_key_of
 from amr.crypto.signing import generate_signing_key, load_public_key, load_signing_key
 from amr.tools.create_mandate import create_mandate
 from amr.tools.issue_mandate_attestation import (
@@ -49,7 +50,7 @@ async def _mandate(principal: str = PERSON, agent: str = "agent:buyer", **kw: An
         principal_id=principal, agent_id=agent, scope=SCOPE,
         legal_basis_regulation="Delegation of authority", legal_basis_article="Section 2",
         duration_hours=kw.pop("duration_hours", 24.0),
-        metadata={"contact": PERSON}, **kw,
+        metadata={"contact": PERSON, **kw.pop("metadata", {})}, **kw,
     ))
     assert "error" not in result, result
     return result["mandate_id"]
@@ -549,6 +550,22 @@ async def test_addressed_attestation_needs_its_audience() -> None:
     assert (body["valid"], body["reason"]) == (False, "wrong_audience")
     _, body = _json(app, "/attestation", f"attestation={token}&audience=seller:acme")
     assert body["valid"] is True
+
+
+async def test_the_page_says_it_did_not_check_who_holds_a_bound_attestation() -> None:
+    key = public_key_of(ed25519.Ed25519PrivateKey.generate())
+    app_input = await _attestation(await _mandate(metadata={"agent_public_key": key}))
+    app = await _app()
+    _, body = _json(app, "/attestation", f"attestation={app_input}")
+    assert body["valid"] is True
+    assert body["attestation"]["agent_key_bound"] is True
+    assert body["attestation"]["agent_key_proven"] is False
+    assert "does not prove" in body["notice"]
+    _, _, page = _call(app, "/attestation", f"attestation={app_input}&format=html")
+    assert b"does not prove" in page
+    _, body = _json(app, "/attestation", f"attestation={await _attestation(await _mandate())}")
+    assert body["valid"] is True
+    assert "notice" not in body
 
 
 async def test_missing_attestation_is_a_bad_request() -> None:

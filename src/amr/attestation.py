@@ -6,7 +6,8 @@ hospital, an insurer. The receiver checks it alone, with the registry's public k
 obtained once (tool ``get_registry_public_key``), without an account and without
 calling the registry: the mandate exists, who granted it, what it allows, until when,
 and that it was active, along its whole delegation chain, when the attestation was
-issued.
+issued. When the mandate names its agent's public key, the attestation carries it
+(``cnf``) and the receiver asks the agent to prove it holds the private key.
 
 This module is the receiver's side. It reads no database and makes no network call.
 See docs/mandate-attestation-spec.md.
@@ -14,6 +15,7 @@ See docs/mandate-attestation-spec.md.
 
 import hashlib
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -21,6 +23,14 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
+from amr.crypto.agent_key import (
+    CHALLENGE_PATTERN,
+    AgentKeyError,
+    agent_key_from_metadata,
+    cnf_claim,
+    parse_agent_public_key,
+    verify_agent_proof,
+)
 from amr.crypto.principal import (
     MANDATE_CONTEXT,
     PrincipalSignatureError,
@@ -192,10 +202,48 @@ def _check_principal_signature(mandate: dict[str, Any]) -> bool:
     return True
 
 
+def _agent_key(claims: dict[str, Any]) -> str | None:
+    """The agent key the attestation is bound to (cnf claim), or None without one.
+
+    A cnf that is present but is not exactly an Ed25519 agent key is refused, never
+    ignored: ignoring it would turn a bound attestation into a bearer document.
+    """
+    if "cnf" not in claims:
+        return None
+    try:
+        public_key = parse_agent_public_key(claims["cnf"]["jwk"]["x"])
+    except (AgentKeyError, KeyError, TypeError) as exc:
+        raise AttestationError("claims_invalid", "cnf is not an Ed25519 agent key") from exc
+    if claims["cnf"] != cnf_claim(public_key):
+        raise AttestationError("claims_invalid", "cnf is not an Ed25519 agent key")
+    return public_key
+
+
+def _check_key_named_by_principal(mandate: dict[str, Any], agent_key: str | None) -> bool | None:
+    """Compare the bound key with the one in the payload the principal signed.
+
+    Call only when that payload was re-checked. None when neither names a key. A cnf the
+    principal did not sign is refused. False when the principal named a key and the
+    attestation carries none: a mandate created before the key was reserved, or a
+    binding record deleted from the registry. The receiver decides.
+    """
+    metadata = json.loads(mandate["principal_signature"]["payload"]).get("metadata")
+    try:
+        named = agent_key_from_metadata(metadata) if isinstance(metadata, dict) else None
+    except AgentKeyError:
+        named = None
+    if agent_key is not None and named != agent_key:
+        raise AttestationError(
+            "principal_signature_invalid", "signed agent_public_key differs from cnf"
+        )
+    return None if named is None else named == agent_key
+
+
 def check_claims(claims: dict[str, Any], now: float, leeway: int = 0) -> dict[str, Any]:
     """Check the content of verified claims; return the receiver's summary or raise.
 
-    The JWS signature must already have been verified (see verify_attestation).
+    The JWS signature must already have been verified (see verify_attestation). The
+    summary always says agent_key_proven: false: only verify_attestation checks a proof.
     """
     for name in ("iss", "sub", "iat", "nbf", "exp", "jti"):
         if name not in claims:
@@ -248,9 +296,11 @@ def check_claims(claims: dict[str, Any], now: float, leeway: int = 0) -> dict[st
                 "claims_invalid", f"attestation outlives mandate {entry['id']}"
             )
 
+    agent_key = _agent_key(claims)
     rechecked = False
     if mandate["principal_signature"] is not None:
         rechecked = _check_principal_signature(mandate)
+    matches_principal = _check_key_named_by_principal(mandate, agent_key) if rechecked else None
 
     signature = mandate["principal_signature"]
     return {
@@ -278,6 +328,11 @@ def check_claims(claims: dict[str, Any], now: float, leeway: int = 0) -> dict[st
         "principal_did_web_unverified": (
             bool(signature.get("did_web_unverified")) if signature is not None else False
         ),
+        "agent_key_bound": agent_key is not None,
+        "agent_public_key": agent_key,
+        "agent_key_proven": False,
+        # Null unless the principal's signed payload was re-checked here and names a key.
+        "agent_key_matches_principal": matches_principal,
         "issuer": claims["iss"],
         "audience": claims.get("aud"),
         "status_checked_at": _iso(claims["iat"]),
@@ -297,6 +352,51 @@ def _load_public_key(public_key_pem: bytes | str) -> ed25519.Ed25519PublicKey:
     return key
 
 
+def _check_agent_proof(
+    claims: dict[str, Any],
+    summary: dict[str, Any],
+    agent_challenge: str | None,
+    agent_proof: str | None,
+    allow_unproven_agent: bool,
+) -> bool:
+    """Check that the agent holds the key the attestation is bound to; True if proven."""
+    if (agent_challenge is None) != (agent_proof is None):
+        raise AttestationError("invalid_input", "agent_challenge and agent_proof go together")
+    asked = agent_challenge is not None and agent_proof is not None
+    if not summary["agent_key_bound"]:
+        if asked:
+            raise AttestationError(
+                "agent_key_not_bound", "the mandate names no agent key: nothing to prove"
+            )
+        return False
+    if not asked:
+        if allow_unproven_agent:
+            return False
+        raise AttestationError(
+            "agent_proof_required",
+            "bound to the agent's key: ask the agent to sign your challenge, then pass "
+            "agent_challenge and agent_proof",
+        )
+    if claims.get("aud") is None:
+        # A proof that names no receiver could be relayed from one receiver to another.
+        raise AttestationError(
+            "agent_proof_needs_audience", "ask the agent for an attestation addressed to you"
+        )
+    if not isinstance(agent_challenge, str) or not re.fullmatch(
+        CHALLENGE_PATTERN, agent_challenge
+    ):
+        raise AttestationError("invalid_input", "agent_challenge must be 16 to 200 of A-Za-z0-9_-")
+    try:
+        proven = isinstance(agent_proof, str) and verify_agent_proof(
+            summary["agent_public_key"], claims["jti"], claims["aud"], agent_challenge, agent_proof
+        )
+    except ValueError as exc:  # jti or aud that UTF-8 cannot encode
+        raise AttestationError("claims_invalid", "jti or aud is not valid text") from exc
+    if not proven:
+        raise AttestationError("agent_proof_invalid", "not the agent's signature of your challenge")
+    return True
+
+
 def verify_attestation(
     attestation: str,
     public_key_pem: bytes | str,
@@ -305,6 +405,9 @@ def verify_attestation(
     issuer: str | None = None,
     now: float | None = None,
     leeway: int = 0,
+    agent_challenge: str | None = None,
+    agent_proof: str | None = None,
+    allow_unproven_agent: bool = False,
 ) -> dict[str, Any]:
     """Verify a mandate attestation offline, with the registry's public key only.
 
@@ -312,7 +415,15 @@ def verify_attestation(
     the Ed25519 signature, the issuer and audience when given (an attestation addressed
     to an audience is accepted only by a receiver that names that audience), the
     validity window, then the content (see check_claims), including the principal's
-    own signature when the mandate carries one.
+    own signature when the mandate carries one, and last the agent's proof.
+
+    An attestation whose mandate names its agent's public key carries it in a cnf claim
+    (RFC 7800). It is accepted only with the agent's proof that it holds the private key:
+    without one the reason is agent_proof_required. Send the agent a fresh random
+    challenge, used once; it signs it for this attestation and for you
+    (amr.crypto.agent_key.sign_agent_proof with the attestation's jti and aud). This needs
+    an attestation addressed to you (agent_proof_needs_audience). An attestation without
+    cnf is a bearer document, as before.
 
     Args:
         attestation: The compact JWS returned by issue_mandate_attestation.
@@ -321,6 +432,13 @@ def verify_attestation(
         issuer: The registry you expect (its token_issuer), if you want it checked.
         now: Unix time to check against (default: the current time).
         leeway: Seconds of clock skew tolerated on nbf and exp.
+        agent_challenge: The challenge you sent the agent (16 to 200 characters
+            A-Z a-z 0-9 - _), with agent_proof. Giving both requires a bound
+            attestation (else agent_key_not_bound).
+        agent_proof: The agent's Ed25519 signature of it, base64url.
+        allow_unproven_agent: Accept a bound attestation without a proof, to read the
+            document only (an archive, a display); the summary then says
+            agent_key_proven: false. Never use it to decide who is in front of you.
 
     Returns:
         {"valid": true, "reason": "ok", "attestation": {...summary}} or
@@ -364,6 +482,9 @@ def verify_attestation(
         if audience is not None and token_audience is None:
             raise AttestationError("wrong_audience", "not addressed to any receiver")
         summary = check_claims(claims, moment, leeway)
+        summary["agent_key_proven"] = _check_agent_proof(
+            claims, summary, agent_challenge, agent_proof, allow_unproven_agent
+        )
     except AttestationError as exc:
         return {"valid": False, "reason": exc.code, "detail": exc.detail}
     return {"valid": True, "reason": "ok", "attestation": summary}

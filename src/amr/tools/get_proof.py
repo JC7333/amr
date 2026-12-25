@@ -599,7 +599,8 @@ async def get_proof(
             algorithm} or null), organ_decision (the decision of the body that
             authorized the agent, or null), supporting_documents (the pieces behind
             the authorization as the principal declared them, or null),
-            agent_public_key (the agent key its tokens are bound to, or null),
+            agent_public_key (the agent key its tokens and attestations are
+            bound to, or null),
             agent_key_intact (false when that record and the key in the metadata
             differ, one missing; null when neither names a key), status
             ("revoked" once revoke_mandate ran, whatever the stored status, which

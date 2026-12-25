@@ -6,13 +6,15 @@ key into the mandate's chain hash, every action token issued under that mandate 
 it in a ``cnf`` claim (RFC 7800, a JWK of type OKP), and check_action_token asks the
 agent to prove it holds the private key: the receiver sends a fresh challenge, the agent
 signs it with this module's payload, and the receiver passes both to the check.
+A mandate attestation carries the key too, and amr.attestation.verify_attestation checks
+the same proof offline.
 
 The key travels in the mandate metadata under the reserved key ``agent_public_key`` (32
 raw Ed25519 bytes, base64url without padding), so a principal signature, when the
 mandate has one, covers it; the chain hash seals its canonical form. The
 registry also records it in the append-only table ``mandate_agent_keys``; only that
-record binds tokens, so a mandate created before this feature, whatever its metadata,
-keeps issuing the same tokens as before. Mandates without the key keep their exact hash.
+record binds tokens and attestations, so a mandate created before this feature, whatever
+its metadata, keeps issuing the same ones as before. Mandates without the key keep their exact hash.
 A key-bound mandate cannot be delegated (agent_key_delegation_unsupported): nothing yet
 proves that the key holder, rather than someone with the agent's connection, asks.
 
@@ -99,7 +101,7 @@ def recorded_agent_key_intact(metadata_json: str, recorded_key: str | None) -> b
 def agent_proof_payload(jti: str, audience: str, challenge: str) -> bytes:
     """The bytes the agent signs to prove it holds the key a token is bound to.
 
-    They name the token (jti), the receiver (audience) and the receiver's own fresh
+    They name the token or attestation (jti), the receiver (audience) and the receiver's own fresh
     challenge, so a proof made for one token, receiver or challenge fits no other.
     """
     return canonical_json(
