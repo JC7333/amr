@@ -243,7 +243,8 @@ attestation does not carry.
   `include_principal_payload` to re-check the principal's signature yourself.
 - **What the receiver can re-check without the registry** is limited to the
   principal's signature, when carried: principal, agent, scope, legal basis, duration
-  and, for a root mandate only, the perimeter. A sub-mandate's effective perimeter
+  and, for a root mandate only, the perimeter, plus the agent key it signed; and to the
+  agent's own proof, when the attestation is bound to a key (section 4 bis). A sub-mandate's effective perimeter
   (narrowed by its parents) and the parents' principal signatures are checked by the
   registry at issuance but not carried in the attestation.
 - **Not a legal opinion.** The attestation states facts recorded in the registry; what

@@ -328,12 +328,12 @@ async def create_mandate(
     sealed into chain_hash, and shown by verify_mandate and get_proof. The registry does
     not check that a piece exists or what it says.
 
-    To bind action tokens to the agent, put the agent's Ed25519 public key in metadata
-    under the reserved key "agent_public_key" (32 raw bytes, base64url). It is sealed
-    into chain_hash (a principal signature covers it, like all metadata) and every token
-    issued under this mandate then carries it in a cnf claim (RFC 7800):
-    check_action_token asks the agent to sign the receiver's challenge with the matching
-    private key. The registry never holds that private key.
+    To bind action tokens and attestations to the agent, put the agent's Ed25519 public
+    key in metadata under the reserved key "agent_public_key" (32 raw bytes, base64url).
+    It is sealed into chain_hash (a principal signature covers it, like all metadata) and
+    every token and attestation issued under this mandate then carries it in a cnf claim (RFC 7800):
+    check_action_token, or the offline attestation verifier, asks the agent to sign the
+    receiver's challenge with the matching private key. The registry never holds that private key.
 
     Args:
         principal_id: Unique identifier of the principal granting the mandate.

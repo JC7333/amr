@@ -477,7 +477,8 @@ def make_app(
             # This page reads the document; it cannot challenge whoever showed it.
             return 200, {**result, "in_snapshot": known, "notice": (
                 "The mandate names its agent's public key. This check does not prove that "
-                "whoever showed you this attestation holds it: ask for the agent's proof."
+                "whoever showed you this attestation holds the matching private key: ask "
+                "for the agent's proof."
             )}
         return 200, {**result, "in_snapshot": known}
 

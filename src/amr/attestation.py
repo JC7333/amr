@@ -386,9 +386,13 @@ def _check_agent_proof(
         CHALLENGE_PATTERN, agent_challenge
     ):
         raise AttestationError("invalid_input", "agent_challenge must be 16 to 200 of A-Za-z0-9_-")
-    if not isinstance(agent_proof, str) or not verify_agent_proof(
-        summary["agent_public_key"], claims["jti"], claims["aud"], agent_challenge, agent_proof
-    ):
+    try:
+        proven = isinstance(agent_proof, str) and verify_agent_proof(
+            summary["agent_public_key"], claims["jti"], claims["aud"], agent_challenge, agent_proof
+        )
+    except ValueError as exc:  # jti or aud that UTF-8 cannot encode
+        raise AttestationError("claims_invalid", "jti or aud is not valid text") from exc
+    if not proven:
         raise AttestationError("agent_proof_invalid", "not the agent's signature of your challenge")
     return True
 

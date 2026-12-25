@@ -227,7 +227,9 @@ async def test_a_malformed_proof_is_refused(proof: object) -> None:
     assert result["reason"] == "agent_proof_invalid"
 
 
-@pytest.mark.parametrize("challenge", ["short", "x" * 201, "a space in the middle", "x" * 16 + "\n"])
+@pytest.mark.parametrize(
+    "challenge", ["short", "x" * 201, "a space in the middle", "x" * 16 + "\n"]
+)
 async def test_a_challenge_out_of_format_is_refused(challenge: str) -> None:
     attestation = await _attest(await _mandate())
     proof = _proof(attestation, challenge=challenge)
@@ -314,6 +316,12 @@ async def test_a_stripped_cnf_breaks_the_registry_signature() -> None:
 async def test_a_cnf_that_is_not_an_agent_key_is_never_ignored(cnf: object, allow: bool) -> None:
     claims = _claims(await _attest(await _mandate()))
     result = await _verify(_resign({**claims, "cnf": cnf}), allow_unproven_agent=allow)
+    assert result["reason"] == "claims_invalid"
+
+
+async def test_a_claim_utf8_cannot_encode_is_refused_not_raised() -> None:
+    claims = {**_claims(await _attest(await _mandate())), "jti": "\ud800"}
+    result = await _verify(_resign(claims), agent_challenge=CHALLENGE, agent_proof="A" * 86)
     assert result["reason"] == "claims_invalid"
 
 

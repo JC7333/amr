@@ -13,8 +13,8 @@ The key travels in the mandate metadata under the reserved key ``agent_public_ke
 raw Ed25519 bytes, base64url without padding), so a principal signature, when the
 mandate has one, covers it; the chain hash seals its canonical form. The
 registry also records it in the append-only table ``mandate_agent_keys``; only that
-record binds tokens, so a mandate created before this feature, whatever its metadata,
-keeps issuing the same tokens as before. Mandates without the key keep their exact hash.
+record binds tokens and attestations, so a mandate created before this feature, whatever
+its metadata, keeps issuing the same ones as before. Mandates without the key keep their exact hash.
 A key-bound mandate cannot be delegated (agent_key_delegation_unsupported): nothing yet
 proves that the key holder, rather than someone with the agent's connection, asks.
 

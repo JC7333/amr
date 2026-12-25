@@ -602,7 +602,7 @@ Register a new mandate: the written authorization a principal (a person or a bod
 | `duration_hours` | float | Duration in hours (max 8760 = 1 year) |
 | `legal_basis_jurisdiction` | str | Jurisdiction code (default `"EU"`) |
 | `parent_mandate_id` | str \| null | UUID of parent mandate for delegation chains (parent must allow delegation) |
-| `metadata` | dict | Optional string key-value pairs for annotations. Reserved key `agent_public_key`: the agent's Ed25519 public key (32 raw bytes, base64url); its tokens are then bound to that agent (`cnf`, see `check_action_token`) |
+| `metadata` | dict | Optional string key-value pairs for annotations. Reserved key `agent_public_key`: the agent's Ed25519 public key (32 raw bytes, base64url); its tokens and attestations are then bound to that agent (`cnf`, see `check_action_token` and `issue_mandate_attestation`) |
 | `allowed_actions` | list[str] \| null | Action types the agent may request: `"invoice.pay"`, `"invoice.*"` or `"*"` |
 | `forbidden_actions` | list[str] \| null | Action types never allowed (win over `allowed_actions`). E.g. `["agent.create"]` |
 | `delegation_allowed` | bool | Whether the agent may grant sub-mandates (default `false`) |

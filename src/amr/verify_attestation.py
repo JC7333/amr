@@ -57,7 +57,9 @@ def main(argv: list[str] | None = None) -> int:
         "--agent-challenge", default=None, help="the fresh challenge you sent the agent"
     )
     parser.add_argument(
-        "--agent-proof", default=None, help="the agent's signature of it, base64url; write --agent-proof=..."
+        "--agent-proof",
+        default=None,
+        help="the agent's signature of it, base64url; write --agent-proof=...",
     )
     parser.add_argument(
         "--allow-unproven-agent",
