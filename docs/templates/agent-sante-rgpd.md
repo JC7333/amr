@@ -161,6 +161,62 @@ on a root mandate only (`supporting_documents_on_sub_mandate` otherwise). `kind`
 text (100 characters at most): the names above are examples, not a closed list. Without
 pieces, the mandate and its hash are unchanged.
 
+## The HAS and CNIL guide on AI in care, and what a mandate carries
+
+On 27 November 2026 the CNIL published the guide it wrote with the Haute Autorité de
+santé (HAS), "IA en contexte de soins : accompagner le bon usage" (version of 18 November
+2026). It addresses the facilities and practitioners that deploy AI systems in care. It is
+not a law: "Il n'impose pas de nouvelles obligations." It does recall, sheet by sheet, the
+obligations that already bind the facility (GDPR, AI Act, Code de la santé publique) and
+adds good-practice principles; it does not replace them. It names neither AI agents nor
+mandates, and nothing in it asks for a registry of mandates.
+
+Its scope leaves out AI systems "sans lien direct avec la prise en charge du patient ou les
+pratiques de soins (organisation du travail, facturation, etc.)". It counts help with
+staff schedules or administrative forms outside care, and the writing of reports or the
+management of patient flow inside. An agent that uses this whole template reads the
+patient record and drafts letters and reports: treat it as inside. For an agent that only
+books appointments or orders supplies, the facility decides.
+
+Some of what the guide asks of a facility has a place in a mandate built from this
+template. Quotes are in French, as published.
+
+| The guide (sheet, heading) | What the mandate carries | What stays with the facility |
+|---|---|---|
+| Sheet 1, "Garantir une validation par la gouvernance": "La gouvernance dédiée à l'IA examine et valide chaque SIA avant son déploiement, via un comité pluridisciplinaire dédié à l'IA ou le référent local des SIA." | The committee's decision, its date and the persons it designates (`organ_decision`). A practice with a local referent and no committee leaves it out, or lists the referent's validation as a piece (`supporting_documents`). | The examination itself, the requirements each system meets, the insurance cover. |
+| Same heading: the deployment is validated "sur la base d'analyses réalisées par les fonctions compétentes de l'organisation de santé (RSSI, DPO, référent qualité, responsable clinique ou technique concerné, etc.)". | One line per analysis: kind, holder, title, date (`supporting_documents`). | Writing the analyses. The registry does not read them. |
+| Sheet 1, "Formaliser et adopter une charte d'utilisation des SIA": the charter "définit les usages approuvés et ceux interdits". | For this one agent, the allowed and forbidden action types, enforced when a token is asked for. The charter is listed as a piece. | The charter, which covers every AI system, the ones nobody validated included. |
+| Sheet 1, "Cartographier les SIA": the inventory of the AI systems deployed or planned, updated at least once a year. | Nothing: a mandate describes what one agent may do, not the tool's version, its supplier, its regulatory status or its risk level. | The inventory, with its risk analysis: the guide says the HAS assesses it when it certifies facilities (2027 version of its reference framework, criteria 3.4-05 and 3.4-06). It can cite the `mandate_id` of each agent. |
+| Sheet 8, "Adapter le niveau de supervision humaine": "La supervision humaine est systématique." | No token is signed for sending a letter or a patient message (what that stops: section "When this mandate stops something"). By default, a token for a booking or an order asks for no human validation: **the default alone does not meet this sheet**. | The supervision, at the level the guide sets: every result reviewed, or a lighter level that still "prend la forme d'une validation et d'une relecture des résultats d'un SIA". The registry does not watch the agent. |
+
+Sheet 8 also says that, as the law stands, "toute décision entièrement automatisée est
+interdite en matière de prise en charge sanitaire", and that a professional reviews the
+results before they go into the patient record. A facility that counts its agent inside the
+guide's scope organizes that review itself, or requires a declared human validation for
+bookings and orders by adding `validation_actions` to the call:
+
+```python
+await create_mandate(
+    principal_id="org:hopital-exemple",
+    agent_id="agent:assistant-rendez-vous",
+    # scope, legal_basis_regulation, legal_basis_article, duration_hours as in "Use"
+    validation_actions=["appointment.book", "supplies.order"],
+    **template.create_mandate_kwargs(organ_decision=decision, supporting_documents=pieces),
+)
+```
+
+The registry then signs a token for those actions only if the request says who validated
+(`validated_by`) and the SHA-256 of what was validated (`validated_content_sha256`). It
+records the validator the agent declares and does not check that this person validated
+anything, and the same validation can back several tokens. The receiver has to compare
+both values with what it knows, and refuse a validation already used if it needs one per
+act (`docs/token-issuance-spec.md`, section "Human Validation").
+
+A mandate does not make a facility follow the guide. Source:
+[CNIL, page of 27 November 2026](https://www.cnil.fr/fr/ia-en-soins-guide-has-cnil) and
+[the guide (PDF, in French)](https://www.cnil.fr/sites/default/files/2026-11/guide_ia_en_contexte_de_soin.pdf),
+read on 27 December 2026.
+
 ## Publishing the mandate next to the decision
 
 A page on the facility's own site shows where the page comes from, not that the mandate
